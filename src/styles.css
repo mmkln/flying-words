@@ -3675,6 +3675,7 @@ body.is-board-reordering * { cursor: grabbing !important; }
 .side-panel-close:hover { color: #4b435f; background: #f0eef7; }
 .side-panel-close svg { width: 16px; height: 16px; }
 .side-panel[data-presentation="palette"] .side-panel-close { display: none; }
+.history-dialog[data-presentation="palette"] .side-panel-close { display: grid; }
 
 .side-panel-collapse-rail { display: none; }
 

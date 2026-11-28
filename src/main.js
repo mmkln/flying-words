@@ -387,7 +387,6 @@ const historyButton = document.querySelector('#history-button');
 const historyDialog = document.querySelector('#history-dialog');
 const historyPanelSurface = document.querySelector('#history-panel-surface');
 const historyClose = document.querySelector('#history-close');
-const historyCollapseRail = document.querySelector('#history-collapse-rail');
 const historyRefresh = document.querySelector('#history-refresh');
 const historySearch = document.querySelector('#history-search');
 const historyFilterTrigger = document.querySelector('#history-filter-trigger');
@@ -726,7 +725,6 @@ const historyPanel = sidePanelGroup.create({
   dialog: historyDialog,
   trigger: historyButton,
   closeButton: historyClose,
-  collapseRail: historyCollapseRail,
   onClose() {
     historyTextPreview.hide();
     historyFilterControls.close();
