@@ -29,6 +29,12 @@ const GAMEPAD_ROLL_SPEED = 1.6;
 const GAMEPAD_UI_TIMEOUT = 2200;
 const CONNECTION_SOURCE_COLOR = 0x7055c5;
 const CONNECTION_TARGET_COLOR = 0x248af0;
+const EDGE_OPACITY = Object.freeze({
+  light: 0.22,
+  dark: 0.28,
+  muted: 0.07,
+  active: 0.78,
+});
 
 const KEYBOARD_PAN_CODES = new Set([
   'KeyW',
@@ -62,6 +68,10 @@ const KIND_CSS_COLORS = Object.freeze({
   link: '#267d76',
   research_result: '#36785a',
 });
+
+function getEdgeOpacity(theme) {
+  return theme === 'dark' ? EDGE_OPACITY.dark : EDGE_OPACITY.light;
+}
 
 function finitePosition(value) {
   return Boolean(
@@ -212,7 +222,7 @@ export function createSpatialView({
   const edgeMaterial = new THREE.LineBasicMaterial({
     color: theme === 'dark' ? 0xaaa4bd : 0x8d91aa,
     transparent: true,
-    opacity: theme === 'dark' ? 0.5 : 0.42,
+    opacity: getEdgeOpacity(theme),
   });
   const edgeLines = new THREE.LineSegments(edgeGeometry, edgeMaterial);
   edgeLines.frustumCulled = false;
@@ -222,7 +232,7 @@ export function createSpatialView({
   const activeEdgeMaterial = new THREE.LineBasicMaterial({
     color: theme === 'dark' ? 0x9d84ef : 0x7055c5,
     transparent: true,
-    opacity: 0.9,
+    opacity: EDGE_OPACITY.active,
   });
   const activeEdgeLines = new THREE.LineSegments(
     activeEdgeGeometry,
@@ -379,7 +389,9 @@ export function createSpatialView({
     const dark = theme === 'dark';
     backgroundColor.set(dark ? 0x17151f : 0xdedbea);
     edgeMaterial.color.set(dark ? 0xaaa4bd : 0x8d91aa);
-    edgeMaterial.opacity = dark ? 0.5 : 0.42;
+    edgeMaterial.opacity = selectedThoughtId || connectionSelection
+      ? EDGE_OPACITY.muted
+      : getEdgeOpacity(theme);
     activeEdgeMaterial.color.set(dark ? 0x9d84ef : 0x7055c5);
     edgeMaterial.needsUpdate = true;
     activeEdgeMaterial.needsUpdate = true;
@@ -583,7 +595,9 @@ export function createSpatialView({
       'position',
       new THREE.Float32BufferAttribute(activePositions, 3),
     );
-    edgeMaterial.opacity = selectedThoughtId || connectionSelection ? 0.1 : 0.42;
+    edgeMaterial.opacity = selectedThoughtId || connectionSelection
+      ? EDGE_OPACITY.muted
+      : getEdgeOpacity(theme);
     edgeGeometryDirty = false;
   }
 
