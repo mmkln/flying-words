@@ -1249,7 +1249,11 @@ const knowledgeKindPicker = createKnowledgeKindPicker({
   },
 });
 
-function mountLinkFields(host, { variant = 'detail', slots = {} } = {}) {
+function mountLinkFields(host, {
+  variant = 'detail',
+  slots = {},
+  onCommit,
+} = {}) {
   const fragment = linkFieldsTemplate.content.cloneNode(true);
   const root = fragment.firstElementChild;
   const list = root.querySelector('[data-link-list]');
@@ -1266,6 +1270,7 @@ function mountLinkFields(host, { variant = 'detail', slots = {} } = {}) {
     elements: { list, trigger, popover },
     itemTemplate: linkItemTemplate,
     requestPreview: requestLinkPreview,
+    onCommit,
     variant,
   });
 }
@@ -1283,6 +1288,9 @@ const composerLinkFields = mountLinkFields(composerLinkFieldsRoot, {
   slots: {
     list: composerLinkListHost,
     trigger: composerLinkTriggerHost,
+  },
+  onCommit() {
+    input.focus({ preventScroll: true });
   },
 });
 const editorLinkFields = mountLinkFields(thoughtFocusLinkFieldsRoot, {

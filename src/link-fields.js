@@ -65,6 +65,7 @@ export function createLinkFields({
   elements = {},
   itemTemplate,
   requestPreview,
+  onCommit,
   variant = 'detail',
   maxLinks = MAX_LINKS_PER_THOUGHT,
 }) {
@@ -382,7 +383,14 @@ export function createLinkFields({
     syncDraftFields();
     setStatus();
     render();
-    focusItem(link.id);
+    if (typeof onCommit === 'function') {
+      onCommit({
+        link: copyLink(link),
+        mode: previousLink ? 'update' : 'add',
+      });
+    } else {
+      focusItem(link.id);
+    }
 
     if (!link.title && link.url !== previousLink?.url) {
       void loadPreview(link.id, link.url);
