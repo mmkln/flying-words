@@ -4296,8 +4296,9 @@ body.is-board-reordering * { cursor: grabbing !important; }
 .anchor-remove:focus-visible { outline: 3px solid rgba(211, 75, 85, .14); }
 
 .composer {
-  display: flex;
-  align-items: center;
+  --composer-gap: 7px;
+  position: relative;
+  display: grid;
   padding: 5px 6px 5px 20px;
   border: 1px solid rgba(86, 67, 143, .18);
   border-radius: 18px;
@@ -4308,6 +4309,13 @@ body.is-board-reordering * { cursor: grabbing !important; }
 }
 
 .composer:focus-within { border-color: rgba(107, 79, 204, .52); box-shadow: 0 21px 55px rgba(61, 43, 111, .17), 0 0 0 4px rgba(130, 102, 223, .1); }
+.composer-main {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  gap: var(--composer-gap);
+}
+.composer-main .knowledge-picker { margin-right: 0; }
 .knowledge-picker { position: relative; flex: 0 0 auto; margin-right: 7px; }
 .composer-content { display: grid; min-width: 0; flex: 1 1 auto; }
 
@@ -4580,11 +4588,28 @@ body.is-board-reordering * { cursor: grabbing !important; }
 .link-control-save:hover:not(:disabled) { filter: brightness(1.07); }
 .link-control-save:disabled { cursor: default; opacity: .45; }
 
-.composer > #composer-link-fields { min-width: 0; flex: 0 1 auto; margin-right: 3px; }
-.composer .link-control-trigger { width: 38px; height: 38px; min-height: 38px; padding: 0; }
-.composer .link-control-trigger-label { display: none; }
-.composer .link-control-popover { right: -4px; }
-.composer .link-control[data-variant="compact"] { max-width: min(230px, 34vw); }
+.composer-attachments { min-width: 0; }
+.composer-attachments .link-control-list:not(:empty) {
+  display: flex;
+  min-width: 0;
+  margin: 3px 0 7px 49px;
+  overflow-x: auto;
+  gap: 6px;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+.composer-attachments .link-control-list::-webkit-scrollbar { display: none; }
+.composer-attachments .link-control-preview {
+  width: min(250px, 58vw);
+  flex: 0 0 min(250px, 58vw);
+}
+.composer-link-action { display: flex; flex: 0 0 auto; align-items: center; }
+.composer-link-action .link-control-trigger { width: 38px; height: 38px; min-height: 38px; padding: 0; }
+.composer-link-action .link-control-trigger-label,
+.composer-link-action .link-control-count { display: none; }
+.composer-link-fields,
+.composer-link-fields > .link-control { display: contents; }
+.composer .link-control-popover { right: 0; bottom: calc(100% + 8px); }
 .link-control[data-variant="compact"] {
   display: flex;
   align-items: center;
@@ -4682,7 +4707,8 @@ body.is-board-reordering * { cursor: grabbing !important; }
 .knowledge-picker-option[data-kind="link"] { --kind-color: #267d76; --kind-tint: rgba(38, 125, 118, .11); }
 .knowledge-picker-trigger[data-kind="research_result"],
 .knowledge-picker-option[data-kind="research_result"] { --kind-color: #36785a; --kind-tint: rgba(54, 120, 90, .11); }
-.composer textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 46px; max-height: 120px; padding: 12px 4px; border: 0; outline: 0; resize: none; overflow-y: hidden; color: #322c4b; background: transparent; font: inherit; font-size: 15px; line-height: 1.4; }
+.composer textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 46px; max-height: 120px; padding: 12px 4px; border: 0; outline: 0; resize: none; overflow-y: hidden; color: #322c4b; background: transparent; font: inherit; font-size: 15px; line-height: 1.4; scrollbar-width: none; }
+.composer textarea::-webkit-scrollbar { display: none; }
 .composer textarea::placeholder { color: #9993aa; }
 
 .send-button {
@@ -6392,9 +6418,13 @@ kbd {
 @media (max-width: 640px) {
   .connection-map-create-footer { grid-template-columns: minmax(0, 1fr); }
   .connection-map-create-action { width: 100%; }
-  .composer .link-control[data-variant="compact"] { max-width: 145px; }
+  .composer-attachments .link-control-preview {
+    width: min(220px, 70vw);
+    flex-basis: min(220px, 70vw);
+  }
   .link-control[data-variant="compact"] .link-control-preview-copy small,
-  .composer .link-control[data-variant="compact"] [data-link-preview-separator] { display: none; }
+  .composer-attachments .link-control-preview-copy small,
+  .composer-attachments [data-link-preview-separator] { display: none; }
   .board-connections-popover {
     top: auto !important;
     right: 0;

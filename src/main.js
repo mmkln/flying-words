@@ -476,6 +476,8 @@ const thoughtFocusDiscard = document.querySelector('#thought-focus-discard');
 const linkFieldsTemplate = document.querySelector('#link-fields-template');
 const linkItemTemplate = document.querySelector('#link-item-template');
 const composerLinkFieldsRoot = document.querySelector('#composer-link-fields');
+const composerLinkListHost = document.querySelector('#composer-link-list-host');
+const composerLinkTriggerHost = document.querySelector('#composer-link-trigger-host');
 const thoughtFocusLinkFieldsRoot = document.querySelector('#thought-focus-link-fields');
 const connectionMapCreateLinkFieldsRoot = document.querySelector(
   '#connection-map-create-link-fields',
@@ -1247,10 +1249,21 @@ const knowledgeKindPicker = createKnowledgeKindPicker({
   },
 });
 
-function mountLinkFields(host, { variant = 'detail' } = {}) {
-  host.append(linkFieldsTemplate.content.cloneNode(true));
+function mountLinkFields(host, { variant = 'detail', slots = {} } = {}) {
+  const fragment = linkFieldsTemplate.content.cloneNode(true);
+  const root = fragment.firstElementChild;
+  const list = root.querySelector('[data-link-list]');
+  const trigger = root.querySelector('[data-link-trigger]');
+  const popover = root.querySelector('[data-link-popover]');
+
+  host.append(root);
+  slots.list?.append(list);
+  slots.trigger?.append(trigger);
+  slots.popover?.append(popover);
+
   return createLinkFields({
-    root: host.firstElementChild,
+    root,
+    elements: { list, trigger, popover },
     itemTemplate: linkItemTemplate,
     requestPreview: requestLinkPreview,
     variant,
@@ -1267,6 +1280,10 @@ async function requestLinkPreview(url) {
 
 const composerLinkFields = mountLinkFields(composerLinkFieldsRoot, {
   variant: 'compact',
+  slots: {
+    list: composerLinkListHost,
+    trigger: composerLinkTriggerHost,
+  },
 });
 const editorLinkFields = mountLinkFields(thoughtFocusLinkFieldsRoot, {
   variant: 'detail',

@@ -62,23 +62,24 @@ function linksEqual(first, second) {
 
 export function createLinkFields({
   root,
+  elements = {},
   itemTemplate,
   requestPreview,
   variant = 'detail',
   maxLinks = MAX_LINKS_PER_THOUGHT,
 }) {
-  const list = root.querySelector('[data-link-list]');
-  const trigger = root.querySelector('[data-link-trigger]');
-  const triggerLabel = root.querySelector('[data-link-trigger-label]');
-  const countBadge = root.querySelector('[data-link-count]');
-  const popover = root.querySelector('[data-link-popover]');
-  const editor = root.querySelector('[data-link-editor]');
-  const saveButton = root.querySelector('[data-link-save]');
+  const list = elements.list ?? root.querySelector('[data-link-list]');
+  const trigger = elements.trigger ?? root.querySelector('[data-link-trigger]');
+  const popover = elements.popover ?? root.querySelector('[data-link-popover]');
+  const triggerLabel = trigger?.querySelector('[data-link-trigger-label]');
+  const countBadge = trigger?.querySelector('[data-link-count]');
+  const editor = popover?.querySelector('[data-link-editor]');
+  const saveButton = popover?.querySelector('[data-link-save]');
   const deleteButton = popover?.querySelector('[data-link-remove]');
-  const cancelButtons = [...root.querySelectorAll('[data-link-cancel]')];
-  const urlInput = root.querySelector('[data-link-url]');
-  const titleInput = root.querySelector('[data-link-title]');
-  const status = root.querySelector('[data-link-status]');
+  const cancelButtons = [...(popover?.querySelectorAll('[data-link-cancel]') ?? [])];
+  const urlInput = popover?.querySelector('[data-link-url]');
+  const titleInput = popover?.querySelector('[data-link-title]');
+  const status = popover?.querySelector('[data-link-status]');
 
   if (
     !list
@@ -199,6 +200,7 @@ export function createLinkFields({
     triggerLabel.textContent = attached ? 'Add link' : 'Add web link';
     countBadge.textContent = String(committedLinks.length);
     countBadge.hidden = !attached;
+    trigger.classList.toggle('is-attached', attached);
 
     popover.hidden = !popoverOpen;
     urlInput.disabled = !popoverOpen;
@@ -436,7 +438,7 @@ export function createLinkFields({
     button.addEventListener('click', () => cancel());
   }
 
-  root.addEventListener('keydown', (event) => {
+  popover.addEventListener('keydown', (event) => {
     if (!popoverOpen || event.isComposing) return;
 
     if (event.key === 'Escape') {
@@ -453,8 +455,12 @@ export function createLinkFields({
     }
   });
 
+  const interactionSurfaces = [list, trigger, popover];
   document.addEventListener('pointerdown', (event) => {
-    if (!popoverOpen || root.contains(event.target)) return;
+    const insideLinkControl = interactionSurfaces.some((surface) => (
+      surface.contains(event.target)
+    ));
+    if (!popoverOpen || insideLinkControl) return;
     cancel({ restoreFocus: false });
   });
 

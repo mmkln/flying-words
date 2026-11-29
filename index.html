@@ -874,31 +874,35 @@
           >×</button>
         </div>
         <form class="composer" id="thought-form">
-          <div class="knowledge-picker" id="knowledge-picker">
-            <button
-              class="knowledge-picker-trigger"
-              id="knowledge-picker-trigger"
-              type="button"
-              aria-haspopup="listbox"
-              aria-expanded="false"
-            ></button>
+          <div class="composer-attachments" id="composer-link-list-host"></div>
+          <div class="composer-main">
+            <div class="knowledge-picker" id="knowledge-picker">
+              <button
+                class="knowledge-picker-trigger"
+                id="knowledge-picker-trigger"
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+              ></button>
+            </div>
+            <div class="composer-content">
+              <label class="sr-only" for="thought-input">New thought</label>
+              <textarea
+                id="thought-input"
+                name="thought"
+                rows="1"
+                maxlength="2000"
+                placeholder="Enter a thought…"
+                autocomplete="off"
+                required
+              ></textarea>
+            </div>
+            <div class="composer-link-action" id="composer-link-trigger-host"></div>
+            <button class="send-button" type="submit" aria-label="Add thought" title="Add thought">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.6 18-3.15-7.25L3 10.6 21 3Zm-10.75 10.75L21 3" /></svg>
+            </button>
           </div>
-          <div class="composer-content">
-            <label class="sr-only" for="thought-input">New thought</label>
-            <textarea
-              id="thought-input"
-              name="thought"
-              rows="1"
-              maxlength="2000"
-              placeholder="Enter a thought…"
-              autocomplete="off"
-              required
-            ></textarea>
-          </div>
-          <div id="composer-link-fields"></div>
-          <button class="send-button" type="submit" aria-label="Add thought" title="Add thought">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.6 18-3.15-7.25L3 10.6 21 3Zm-10.75 10.75L21 3" /></svg>
-          </button>
+          <div class="composer-link-fields" id="composer-link-fields"></div>
         </form>
         <p class="composer-tip"><kbd>Enter</kbd> to add · <kbd>Shift + Enter</kbd> for a new line</p>
         </div>
