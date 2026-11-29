@@ -31,7 +31,7 @@ const CONNECTION_SOURCE_COLOR = 0x7055c5;
 const CONNECTION_TARGET_COLOR = 0x248af0;
 const EDGE_OPACITY = Object.freeze({
   light: 0.22,
-  dark: 0.28,
+  dark: 0.16,
   muted: 0.07,
   active: 0.78,
 });
