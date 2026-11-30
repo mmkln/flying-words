@@ -1,4 +1,4 @@
-const DEFAULT_INSIDE_DISTANCE = 28;
+const DEFAULT_ACTIVATION_DISTANCE = 28;
 const DEFAULT_OUTSIDE_DISTANCE = 44;
 const DEFAULT_HIDE_DELAY = 600;
 const EDGE_VERTICAL_PADDING = 8;
@@ -7,48 +7,94 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
-export function getPanelEdgePosition({
-  pointerX,
-  pointerY,
-  panelRect,
-  controlHeight,
-  insideDistance = DEFAULT_INSIDE_DISTANCE,
-  outsideDistance = DEFAULT_OUTSIDE_DISTANCE,
-}) {
-  const insideHorizontalZone =
-    pointerX >= panelRect.right - insideDistance
-    && pointerX <= panelRect.right + outsideDistance;
-  const insideVerticalZone =
-    pointerY >= panelRect.top
-    && pointerY <= panelRect.bottom;
-
-  if (!insideHorizontalZone || !insideVerticalZone) return null;
-
+function getVerticalPosition({ pointerY, controlHeight, top, bottom }) {
   const halfHeight = controlHeight / 2;
-  return {
-    x: panelRect.right,
-    y: clamp(
-      pointerY,
-      panelRect.top + halfHeight + EDGE_VERTICAL_PADDING,
-      panelRect.bottom - halfHeight - EDGE_VERTICAL_PADDING,
-    ),
+  return clamp(
+    pointerY,
+    top + halfHeight + EDGE_VERTICAL_PADDING,
+    bottom - halfHeight - EDGE_VERTICAL_PADDING,
+  );
+}
+
+export function createViewportLeftEdgeResolver({
+  button,
+  activationDistance = DEFAULT_ACTIVATION_DISTANCE,
+  getViewportHeight = () => window.innerHeight,
+}) {
+  if (!button) {
+    throw new TypeError('A viewport edge resolver requires a button.');
+  }
+
+  return (event) => {
+    if (event.clientX < 0 || event.clientX > activationDistance) return null;
+
+    return {
+      x: 0,
+      y: getVerticalPosition({
+        pointerY: event.clientY,
+        controlHeight: button.offsetHeight,
+        top: 0,
+        bottom: getViewportHeight(),
+      }),
+    };
   };
 }
 
-export function createPanelEdgeDismiss({
-  anchor,
+export function createElementRightEdgeResolver({
+  element,
   button,
+  insideDistance = DEFAULT_ACTIVATION_DISTANCE,
+  outsideDistance = DEFAULT_OUTSIDE_DISTANCE,
+}) {
+  if (!element || !button) {
+    throw new TypeError(
+      'An element edge resolver requires an element and button.',
+    );
+  }
+
+  return (event) => {
+    const rect = element.getBoundingClientRect();
+    const insideHorizontalZone =
+      event.clientX >= rect.right - insideDistance
+      && event.clientX <= rect.right + outsideDistance;
+    const insideVerticalZone =
+      event.clientY >= rect.top
+      && event.clientY <= rect.bottom;
+
+    if (!insideHorizontalZone || !insideVerticalZone) return null;
+
+    return {
+      x: rect.right,
+      y: getVerticalPosition({
+        pointerY: event.clientY,
+        controlHeight: button.offsetHeight,
+        top: rect.top,
+        bottom: rect.bottom,
+      }),
+    };
+  };
+}
+
+export function createEdgeHoverControl({
+  button,
+  resolvePosition,
+  isAvailable = () => true,
   hideDelay = DEFAULT_HIDE_DELAY,
-  onDismiss,
+  onActivate,
   pointerTarget = document,
   requestFrame = requestAnimationFrame,
   cancelFrame = cancelAnimationFrame,
   setTimer = setTimeout,
   clearTimer = clearTimeout,
 }) {
-  if (!anchor || !button || typeof onDismiss !== 'function') {
+  if (
+    !button
+    || typeof resolvePosition !== 'function'
+    || typeof isAvailable !== 'function'
+    || typeof onActivate !== 'function'
+  ) {
     throw new TypeError(
-      'Panel edge dismiss requires an anchor, button and onDismiss.',
+      'An edge hover control requires a button, position resolver and action.',
     );
   }
 
@@ -99,15 +145,12 @@ export function createPanelEdgeDismiss({
   }
 
   function handlePointerMove(event) {
-    if (!enabled || event.pointerType === 'touch') return;
+    if (!enabled || event.pointerType === 'touch' || !isAvailable()) {
+      scheduleHide();
+      return;
+    }
 
-    const position = getPanelEdgePosition({
-      pointerX: event.clientX,
-      pointerY: event.clientY,
-      panelRect: anchor.getBoundingClientRect(),
-      controlHeight: button.offsetHeight,
-    });
-
+    const position = resolvePosition(event);
     if (position) {
       cancelScheduledHide();
       renderPosition(position);
@@ -139,7 +182,7 @@ export function createPanelEdgeDismiss({
 
   button.addEventListener('pointerenter', handlePointerEnter);
   button.addEventListener('pointerleave', scheduleHide);
-  button.addEventListener('click', onDismiss);
+  button.addEventListener('click', onActivate);
   hide();
 
   return {
@@ -150,7 +193,7 @@ export function createPanelEdgeDismiss({
       disable();
       button.removeEventListener('pointerenter', handlePointerEnter);
       button.removeEventListener('pointerleave', scheduleHide);
-      button.removeEventListener('click', onDismiss);
+      button.removeEventListener('click', onActivate);
     },
   };
 }

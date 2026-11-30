@@ -3725,7 +3725,7 @@ body.is-board-reordering * { cursor: grabbing !important; }
   stroke-linejoin: round;
 }
 
-.history-edge-dismiss {
+.edge-hover-control {
   position: fixed;
   z-index: 360;
   display: grid;
@@ -3754,7 +3754,7 @@ body.is-board-reordering * { cursor: grabbing !important; }
     background 140ms ease;
 }
 
-.history-edge-dismiss::before {
+.edge-hover-control::before {
   position: absolute;
   inset: 0 auto 0 -1px;
   width: 2px;
@@ -3762,23 +3762,23 @@ body.is-board-reordering * { cursor: grabbing !important; }
   content: "";
 }
 
-.history-edge-dismiss.is-visible {
+.edge-hover-control.is-visible {
   opacity: 1;
   pointer-events: auto;
   transform: translateY(-50%) scaleX(1);
 }
 
-.history-edge-dismiss:hover {
+.edge-hover-control:hover {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--surface-elevated));
 }
 
-.history-edge-dismiss:focus-visible {
+.edge-hover-control:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
-.history-edge-dismiss svg {
+.edge-hover-control svg {
   position: relative;
   z-index: 1;
   width: 15px;
@@ -3790,11 +3790,11 @@ body.is-board-reordering * { cursor: grabbing !important; }
 }
 
 @media (max-width: 899px), (hover: none), (pointer: coarse) {
-  .history-edge-dismiss { display: none; }
+  .edge-hover-control { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .history-edge-dismiss {
+  .edge-hover-control {
     transition:
       opacity 100ms linear,
       color 100ms linear,

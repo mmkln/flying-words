@@ -86,7 +86,12 @@ import { createBoardConnectionsPopover } from './board-connections-popover.js';
 import { createBoardPlacementActionButton } from './board-placement-action.js';
 import { createOverflowTextPreview } from './overflow-text-preview.js';
 import { createSidePanelGroup } from './side-panel.js';
-import { createPanelEdgeDismiss } from './panel-edge-dismiss.js';
+import {
+  createEdgeHoverControl,
+  createElementRightEdgeResolver,
+  createViewportLeftEdgeResolver,
+} from './edge-hover-control.js';
+import { createHistoryEdgeNavigation } from './history-edge-navigation.js';
 import {
   clientPointToBoardWorld,
   clientRectToBoardWorldBounds,
@@ -286,7 +291,9 @@ const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const systemThemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
 const sidePanelPaletteQuery = window.matchMedia('(min-width: 900px)');
-const finePointerQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
+const edgeControlQuery = window.matchMedia(
+  '(min-width: 900px) and (hover: hover) and (pointer: fine)',
+);
 const MIN_CANVAS_SCALE = 0.3;
 const MAX_CANVAS_SCALE = 1;
 const CANVAS_SPAWN_MARGIN = 20;
@@ -389,6 +396,7 @@ const historyButton = document.querySelector('#history-button');
 const historyDialog = document.querySelector('#history-dialog');
 const historyPanelSurface = document.querySelector('#history-panel-surface');
 const historyClose = document.querySelector('#history-close');
+const historyEdgeOpen = document.querySelector('#history-edge-open');
 const historyEdgeDismiss = document.querySelector('#history-edge-dismiss');
 const historyRefresh = document.querySelector('#history-refresh');
 const historySearch = document.querySelector('#history-search');
@@ -726,25 +734,53 @@ const sidePanelGroup = createSidePanelGroup({
   paletteQuery: sidePanelPaletteQuery,
 });
 
-let historyEdgeControl = null;
+let historyEdgeNavigation = null;
 
 const historyPanel = sidePanelGroup.create({
   dialog: historyDialog,
   trigger: historyButton,
   closeButton: historyClose,
   onClose() {
-    historyEdgeControl?.disable();
+    historyEdgeNavigation?.sync({ historyOpen: false });
     historyTextPreview.hide();
     historyFilterControls.close();
     renderHistoryPagination();
   },
 });
 
-historyEdgeControl = createPanelEdgeDismiss({
-  anchor: historyPanelSurface,
-  button: historyEdgeDismiss,
-  onDismiss: () => historyPanel.close({ restoreFocus: true }),
+const historyOpenEdgeControl = createEdgeHoverControl({
+  button: historyEdgeOpen,
+  resolvePosition: createViewportLeftEdgeResolver({
+    button: historyEdgeOpen,
+  }),
+  isAvailable: () => (
+    !historyDialog.open
+    && !sidePanelGroup.getActiveDialog()
+    && !canUseConnectionSearch()
+    && !historyButton.disabled
+  ),
+  onActivate: openHistory,
 });
+
+const historyCloseEdgeControl = createEdgeHoverControl({
+  button: historyEdgeDismiss,
+  resolvePosition: createElementRightEdgeResolver({
+    element: historyPanelSurface,
+    button: historyEdgeDismiss,
+  }),
+  isAvailable: () => (
+    historyDialog.open
+    && historyDialog.dataset.presentation === 'palette'
+  ),
+  onActivate: () => historyPanel.close({ restoreFocus: true }),
+});
+
+historyEdgeNavigation = createHistoryEdgeNavigation({
+  openControl: historyOpenEdgeControl,
+  closeControl: historyCloseEdgeControl,
+  availabilityQuery: edgeControlQuery,
+});
+historyEdgeNavigation.sync({ historyOpen: false });
 
 const anchorsPanel = sidePanelGroup.create({
   dialog: anchorsDialog,
@@ -8528,11 +8564,7 @@ function openHistory() {
   updateManualRefreshControls();
 
   const presentation = historyPanel.open();
-  if (presentation === 'palette' && finePointerQuery.matches) {
-    historyEdgeControl.enable();
-  } else {
-    historyEdgeControl.disable();
-  }
+  historyEdgeNavigation.sync({ historyOpen: true, presentation });
   renderHistoryPagination();
   if (presentation === 'palette' || !historyHasLoaded) {
     historySearch.focus({ preventScroll: true });
