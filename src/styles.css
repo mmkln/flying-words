@@ -3725,6 +3725,84 @@ body.is-board-reordering * { cursor: grabbing !important; }
   stroke-linejoin: round;
 }
 
+.history-edge-dismiss {
+  position: fixed;
+  z-index: 360;
+  display: grid;
+  width: 32px;
+  height: 52px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--border-subtle);
+  border-left: 0;
+  border-radius: 0 13px 13px 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: color-mix(in srgb, var(--surface-elevated) 96%, transparent);
+  box-shadow:
+    9px 6px 24px rgba(31, 22, 61, .15),
+    2px 1px 7px rgba(31, 22, 61, .1);
+  backdrop-filter: blur(18px);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%) scaleX(.58);
+  transform-origin: left center;
+  transition:
+    opacity 120ms ease,
+    transform 180ms cubic-bezier(.2, .8, .2, 1),
+    color 140ms ease,
+    background 140ms ease;
+}
+
+.history-edge-dismiss::before {
+  position: absolute;
+  inset: 0 auto 0 -1px;
+  width: 2px;
+  background: inherit;
+  content: "";
+}
+
+.history-edge-dismiss.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(-50%) scaleX(1);
+}
+
+.history-edge-dismiss:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-elevated));
+}
+
+.history-edge-dismiss:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.history-edge-dismiss svg {
+  position: relative;
+  z-index: 1;
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 899px), (hover: none), (pointer: coarse) {
+  .history-edge-dismiss { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .history-edge-dismiss {
+    transition:
+      opacity 100ms linear,
+      color 100ms linear,
+      background 100ms linear;
+    transform: translateY(-50%);
+  }
+}
+
 .panel-header-actions {
   display: flex;
   flex: 0 0 auto;
