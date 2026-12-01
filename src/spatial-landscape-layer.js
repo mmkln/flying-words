@@ -18,6 +18,48 @@ function blendedNodeColor(node) {
   return color.multiplyScalar(1 / Math.max(1, groupIds.length));
 }
 
+function densestGroupCentre(members = []) {
+  if (!members.length) return { x: 0, z: 0 };
+  if (members.length === 1) return { x: members[0].x, z: members[0].z };
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  members.forEach(({ x, z }) => {
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minZ = Math.min(minZ, z);
+    maxZ = Math.max(maxZ, z);
+  });
+  const columns = 18;
+  const rows = 14;
+  const spanX = Math.max(1, maxX - minX);
+  const spanZ = Math.max(1, maxZ - minZ);
+  const bins = Array.from({ length: columns * rows }, () => ({
+    count: 0,
+    x: 0,
+    z: 0,
+  }));
+
+  members.forEach(({ x, z }) => {
+    const column = Math.min(columns - 1, Math.floor(((x - minX) / spanX) * columns));
+    const row = Math.min(rows - 1, Math.floor(((z - minZ) / spanZ) * rows));
+    const bin = bins[row * columns + column];
+    bin.count += 1;
+    bin.x += x;
+    bin.z += z;
+  });
+
+  const densest = bins.reduce((best, bin) => (
+    bin.count > best.count ? bin : best
+  ), bins[0]);
+  return {
+    x: densest.x / Math.max(1, densest.count),
+    z: densest.z / Math.max(1, densest.count),
+  };
+}
+
 function createTerrainMaterial(theme) {
   return new THREE.ShaderMaterial({
     vertexColors: true,
@@ -53,7 +95,9 @@ function createTerrainMaterial(theme) {
         if (vDensity < 0.008) discard;
         vec3 lightDirection = normalize(vec3(-0.35, 0.82, 0.44));
         float diffuse = 0.66 + max(0.0, dot(normalize(vNormal), lightDirection)) * 0.34;
-        vec3 base = mix(vColor * 1.12, vColor * 0.78, uDark);
+        vec3 neutral = mix(vec3(0.7, 0.72, 0.79), vec3(0.17, 0.18, 0.24), uDark);
+        float boardTint = mix(0.13, 0.08, uDark);
+        vec3 base = mix(neutral, vColor, boardTint);
         vec3 shaded = base * diffuse;
 
         float contourCoordinate = vElevation / 9.5;
@@ -165,15 +209,11 @@ export function createSpatialLandscapeLayer({
   function setData(nodes = []) {
     groups = collectBoardLandscapeGroups(nodes).map((group) => {
       const members = nodes.filter((node) => getBoardLandscapeGroupIds(node).includes(group.id));
-      const centre = members.reduce(
-        (total, node) => ({ x: total.x + node.x, z: total.z + node.z }),
-        { x: 0, z: 0 },
-      );
-      const count = Math.max(1, members.length);
+      const centre = densestGroupCentre(members);
       return {
         ...group,
-        x: centre.x / count,
-        z: centre.z / count,
+        x: centre.x,
+        z: centre.z,
         y: 0,
       };
     });

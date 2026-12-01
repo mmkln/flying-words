@@ -51,7 +51,7 @@ function adaptClusterPlan(strategyPlan) {
 export function spatialLayoutPlanKey(sourceNodes = [], sourceLinks = [], mode) {
   const normalizedMode = normalizeSpatialLayoutMode(mode);
   if (normalizedMode === SpatialLayoutMode.BOARD_LANDSCAPE) {
-    return `board-landscape|${boardLandscapePlanKey(sourceNodes)}`;
+    return `board-landscape|${boardLandscapePlanKey(sourceNodes, sourceLinks)}`;
   }
   if (normalizedMode === SpatialLayoutMode.HIERARCHY) {
     return hierarchyLayoutPlanKey(sourceNodes, sourceLinks);
@@ -65,7 +65,7 @@ export function spatialLayoutPlanKey(sourceNodes = [], sourceLinks = [], mode) {
 export function buildSpatialLayoutPlan(sourceNodes = [], sourceLinks = [], mode) {
   const normalizedMode = normalizeSpatialLayoutMode(mode);
   if (normalizedMode === SpatialLayoutMode.BOARD_LANDSCAPE) {
-    return buildBoardLandscapePlan(sourceNodes);
+    return buildBoardLandscapePlan(sourceNodes, sourceLinks);
   }
   if (normalizedMode === SpatialLayoutMode.HIERARCHY) {
     return buildHierarchyLayoutPlan(sourceNodes, sourceLinks);

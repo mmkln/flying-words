@@ -1,5 +1,5 @@
 const DEFAULT_RESOLUTION = 112;
-const DEFAULT_SIGMA = 1.65;
+const DEFAULT_SIGMA = 2.85;
 
 function clamp(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, value));
@@ -52,6 +52,23 @@ function blur(source, width, height, kernel) {
 
 function finitePoint(point) {
   return Boolean(point && Number.isFinite(point.x) && Number.isFinite(point.z));
+}
+
+function normalizedLoggedDensity(values, percentile = 0.98) {
+  const logged = new Float32Array(values.length);
+  const positive = [];
+  values.forEach((value, index) => {
+    const next = Math.log1p(value);
+    logged[index] = next;
+    if (next > 0) positive.push(next);
+  });
+  positive.sort((left, right) => left - right);
+  const percentileIndex = Math.min(
+    positive.length - 1,
+    Math.max(0, Math.floor(positive.length * percentile)),
+  );
+  const scale = positive[percentileIndex] || 1;
+  return logged.map((value) => clamp(value / scale, 0, 1));
 }
 
 function landscapeBounds(points) {
@@ -121,23 +138,25 @@ export function buildLandscapeDensityField(sourcePoints = [], {
     blue[index] += pointColor[2];
   });
 
-  const kernel = gaussianKernel(clamp(sigma, 0.8, 4));
-  const blurredDensity = blur(density, width, height, kernel);
-  const blurredRed = blur(red, width, height, kernel);
-  const blurredGreen = blur(green, width, height, kernel);
-  const blurredBlue = blur(blue, width, height, kernel);
-  let maximum = 0;
-  blurredDensity.forEach((value) => { maximum = Math.max(maximum, value); });
+  const broadKernel = gaussianKernel(clamp(sigma, 1.4, 4));
+  const localKernel = gaussianKernel(clamp(sigma * 0.42, 0.8, 1.5));
+  const broadDensity = blur(density, width, height, broadKernel);
+  const localDensity = blur(density, width, height, localKernel);
+  const blurredRed = blur(red, width, height, broadKernel);
+  const blurredGreen = blur(green, width, height, broadKernel);
+  const blurredBlue = blur(blue, width, height, broadKernel);
+  const broadNormalized = normalizedLoggedDensity(broadDensity, 0.97);
+  const localNormalized = normalizedLoggedDensity(localDensity, 0.985);
 
   const heights = new Float32Array(size);
   const colors = new Float32Array(size * 3);
   const alpha = new Float32Array(size);
   for (let index = 0; index < size; index += 1) {
-    const normalized = maximum ? blurredDensity[index] / maximum : 0;
-    const visibleDensity = normalized < 0.012 ? 0 : normalized;
-    heights[index] = Math.pow(visibleDensity, 0.72) * 118;
-    alpha[index] = visibleDensity;
-    const weight = Math.max(0.00001, blurredDensity[index]);
+    const lowland = clamp((broadNormalized[index] - 0.008) / 0.992, 0, 1);
+    const peak = clamp((localNormalized[index] - 0.065) / 0.935, 0, 1);
+    heights[index] = Math.pow(lowland, 0.78) * 42 + Math.pow(peak, 1.55) * 78;
+    alpha[index] = Math.pow(lowland, 0.62);
+    const weight = Math.max(0.00001, broadDensity[index]);
     colors[index * 3] = blurredRed[index] / weight;
     colors[index * 3 + 1] = blurredGreen[index] / weight;
     colors[index * 3 + 2] = blurredBlue[index] / weight;

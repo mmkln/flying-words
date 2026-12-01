@@ -34,25 +34,36 @@ test('derives Board groups and one explicit No Board region', () => {
   );
 });
 
-test('places a multi-Board thought between both Board anchors', () => {
-  const plan = buildBoardLandscapePlan(nodes);
-  const groupById = new Map(plan.groups.map((group) => [group.id, group]));
-  const bridge = plan.nodeLayoutById.get('bridge').layoutAnchor;
-  const alpha = groupById.get('board-a');
-  const beta = groupById.get('board-b');
+test('keeps Board membership out of terrain geometry', () => {
+  const links = [{ sourceId: 'a', targetId: 'bridge' }];
+  const plan = buildBoardLandscapePlan(nodes, links);
 
-  assert.equal(bridge.x, (alpha.x + beta.x) / 2);
-  assert.equal(bridge.z, (alpha.z + beta.z) / 2);
-  assert.equal(plan.nodeLayoutById.get('loose').groupId, UNASSIGNED_BOARD_GROUP_ID);
+  assert.equal(
+    plan.nodeLayoutById.get('a').groupId,
+    plan.nodeLayoutById.get('bridge').groupId,
+  );
+  assert.equal(plan.nodeLayoutById.get('loose').groupId, 'cluster:unlinked');
+  assert.equal(plan.nodeLayoutById.get('loose').layoutAnchor.y, 0);
 });
 
-test('Board landscape layout and cache keys are deterministic', () => {
-  assert.deepEqual(buildBoardLandscapePlan(nodes), buildBoardLandscapePlan(nodes));
-  assert.equal(boardLandscapePlanKey(nodes), boardLandscapePlanKey([...nodes].reverse()));
-  assert.notEqual(
-    boardLandscapePlanKey(nodes),
+test('Board landscape layout and graph keys are deterministic', () => {
+  const links = [{ sourceId: 'a', targetId: 'bridge' }];
+  assert.deepEqual(
+    buildBoardLandscapePlan(nodes, links),
+    buildBoardLandscapePlan(nodes, links),
+  );
+  assert.equal(
+    boardLandscapePlanKey(nodes, links),
+    boardLandscapePlanKey([...nodes].reverse(), links),
+  );
+  assert.equal(
+    boardLandscapePlanKey(nodes, links),
     boardLandscapePlanKey(nodes.map((node) => (
       node.id === 'a' ? { ...node, boardGroups: [] } : node
-    ))),
+    )), links),
+  );
+  assert.notEqual(
+    boardLandscapePlanKey(nodes, links),
+    boardLandscapePlanKey(nodes, []),
   );
 });

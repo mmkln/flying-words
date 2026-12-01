@@ -117,6 +117,11 @@ function loadLayoutState(storageKey) {
   );
 }
 
+function layoutStateStorageKey(layoutStorageKey, layoutMode) {
+  const suffix = layoutMode === SpatialLayoutMode.BOARD_LANDSCAPE ? ':v2' : '';
+  return `${layoutStorageKey}${layoutMode}${suffix}`;
+}
+
 function createLabelPool(layer) {
   return Array.from({ length: MAX_VISIBLE_LABELS }, () => {
     const label = document.createElement('span');
@@ -296,7 +301,9 @@ export function createSpatialView({
   let cameraRoll = storedCamera?.roll ?? 0;
   let controlsInteracting = false;
   let activeLayoutMode = normalizeSpatialLayoutMode(layoutMode);
-  let layoutCache = loadLayoutState(`${layoutStorageKey}${activeLayoutMode}`);
+  let layoutCache = loadLayoutState(
+    layoutStateStorageKey(layoutStorageKey, activeLayoutMode),
+  );
   let initialFitPending = !storedCamera;
   let fitAfterLayout = false;
   let nodeInstancesDirty = true;
@@ -385,10 +392,13 @@ export function createSpatialView({
     );
 
     try {
-      localStorage.setItem(`${layoutStorageKey}${activeLayoutMode}`, JSON.stringify({
-        version: 1,
-        positions: layoutCache,
-      }));
+      localStorage.setItem(
+        layoutStateStorageKey(layoutStorageKey, activeLayoutMode),
+        JSON.stringify({
+          version: 1,
+          positions: layoutCache,
+        }),
+      );
     } catch {
       // The graph can be recalculated if storage is unavailable.
     }
@@ -1166,7 +1176,9 @@ export function createSpatialView({
     const normalizedLayoutMode = normalizeSpatialLayoutMode(nextLayoutMode);
     if (normalizedLayoutMode !== activeLayoutMode) {
       activeLayoutMode = normalizedLayoutMode;
-      layoutCache = loadLayoutState(`${layoutStorageKey}${activeLayoutMode}`);
+      layoutCache = loadLayoutState(
+        layoutStateStorageKey(layoutStorageKey, activeLayoutMode),
+      );
     }
     fitAfterLayout ||= shouldFitAfterLayout;
     const preparedNodes = sourceNodes
