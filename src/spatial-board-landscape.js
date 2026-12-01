@@ -1,193 +1,114 @@
 import {
-  buildSpatialClusterPlan,
-  spatialClusterPlanKey,
-} from './spatial-clusters.js';
-import { SpatialLayoutMode } from './spatial-layout-mode.js';
+  UNASSIGNED_BOARD_GROUP_ID,
+  collectBoardLandscapeGroups,
+  getBoardLandscapeGroupIds,
+} from './spatial-board-groups.js';
 
-export const UNASSIGNED_BOARD_GROUP_ID = 'board:unassigned';
-
-const BOARD_COLORS = Object.freeze([
-  '#8b5cf6', '#3b82f6', '#14b8a6', '#f59e0b',
-  '#ec4899', '#22c55e', '#a855f7', '#38bdf8',
-  '#f97316', '#10b981', '#6366f1', '#fb7185',
-]);
-
-const UNLINKED_CLUSTER_ID = 'cluster:unlinked';
-const LANDSCAPE_RADIUS_X = 680;
-const LANDSCAPE_RADIUS_Z = 470;
-const CONNECTED_CLUSTER_SPAN = 520;
-
-function hashString(value) {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+const GROUP_GAP = 150;
 
 function finiteNode(node) {
   return Boolean(node && typeof node.id === 'string' && node.id);
 }
 
-function normalizeBoardGroups(node) {
-  const seen = new Set();
-  const groups = Array.isArray(node?.boardGroups) ? node.boardGroups : [];
-  return groups
-    .map((group) => ({
-      id: typeof group?.id === 'string' ? group.id : '',
-      title: typeof group?.title === 'string' && group.title.trim()
-        ? group.title.trim()
-        : 'Board',
-    }))
-    .filter((group) => {
-      if (!group.id || seen.has(group.id)) return false;
-      seen.add(group.id);
-      return true;
-    });
+function groupRadius(count) {
+  return 110 + Math.sqrt(Math.max(1, count)) * 14;
 }
 
-/**
- * Unlinked thoughts have no relationship-derived position. Spread them
- * deterministically by identity so the layout is stable without inventing
- * semantic relationships from their text.
- */
-function unlinkedAnchor(nodeId) {
-  const radial = (hashString(`${nodeId}:landscape-radius`) + 0.5) / 0x100000000;
-  const angular = (hashString(`${nodeId}:landscape-angle`) + 0.5) / 0x100000000;
-  const radius = Math.sqrt(radial);
-  const angle = angular * Math.PI * 2;
-  return {
-    x: Math.cos(angle) * radius * LANDSCAPE_RADIUS_X,
-    y: 0,
-    z: Math.sin(angle) * radius * LANDSCAPE_RADIUS_Z,
-  };
+function overlapsPlaced(candidate, placed) {
+  return placed.some((other) => (
+    Math.hypot(candidate.x - other.x, candidate.z - other.z)
+    < candidate.radius + other.radius + GROUP_GAP
+  ));
 }
 
-function flattenedClusterAnchors(clusters) {
-  const connected = clusters.filter(({ id }) => id !== UNLINKED_CLUSTER_ID);
-  const raw = connected.map((cluster) => ({
-    id: cluster.id,
-    x: cluster.anchor?.x || 0,
-    z: (cluster.anchor?.z || 0) * 0.78 + (cluster.anchor?.y || 0) * 0.34,
-  }));
-  const maximum = raw.reduce(
-    (current, anchor) => Math.max(current, Math.abs(anchor.x), Math.abs(anchor.z)),
-    1,
-  );
-  const scale = CONNECTED_CLUSTER_SPAN / maximum;
-  return new Map(raw.map((anchor) => [anchor.id, {
-    x: anchor.x * scale,
-    y: 0,
-    z: anchor.z * scale,
-  }]));
-}
+/** Places Board regions on a deterministic golden-angle spiral. */
+function placeGroupAnchors(groups) {
+  const placed = [];
 
-export function boardLandscapeColor(groupId) {
-  if (groupId === UNASSIGNED_BOARD_GROUP_ID) return '#8b91a7';
-  return BOARD_COLORS[hashString(groupId) % BOARD_COLORS.length];
-}
+  groups.forEach((group, groupIndex) => {
+    const radius = groupRadius(group.count);
+    let anchor = { x: 0, y: 0, z: 0, radius };
 
-export function getBoardLandscapeGroupIds(node) {
-  const ids = normalizeBoardGroups(node).map(({ id }) => id);
-  return ids.length ? ids : [UNASSIGNED_BOARD_GROUP_ID];
-}
+    if (groupIndex > 0) {
+      for (let attempt = 1; attempt < 4000; attempt += 1) {
+        const distance = 90 * Math.sqrt(attempt);
+        const angle = attempt * GOLDEN_ANGLE;
+        const candidate = {
+          x: Math.cos(angle) * distance,
+          y: 0,
+          z: Math.sin(angle) * distance,
+          radius,
+        };
+        if (!overlapsPlaced(candidate, placed)) {
+          anchor = candidate;
+          break;
+        }
+      }
+    }
 
-export function collectBoardLandscapeGroups(sourceNodes = []) {
-  const groupById = new Map();
-
-  sourceNodes.filter(finiteNode).forEach((node) => {
-    const boardGroups = normalizeBoardGroups(node);
-    const groups = boardGroups.length
-      ? boardGroups
-      : [{ id: UNASSIGNED_BOARD_GROUP_ID, title: 'No Board' }];
-
-    groups.forEach((group) => {
-      const current = groupById.get(group.id) || {
-        id: group.id,
-        title: group.title,
-        color: boardLandscapeColor(group.id),
-        nodeIds: [],
-      };
-      current.nodeIds.push(node.id);
-      groupById.set(group.id, current);
-    });
+    placed.push({ ...group, ...anchor });
   });
 
-  return [...groupById.values()]
-    .map((group) => ({
-      ...group,
-      nodeIds: [...new Set(group.nodeIds)].sort(),
-      count: new Set(group.nodeIds).size,
-    }))
-    .sort((left, right) => {
-      if (left.id === UNASSIGNED_BOARD_GROUP_ID) return 1;
-      if (right.id === UNASSIGNED_BOARD_GROUP_ID) return -1;
-      return left.id.localeCompare(right.id);
-    });
-}
-
-/**
- * Board membership is intentionally absent from this key. It is a visual
- * overlay; connections determine the landscape topology.
- */
-export function boardLandscapePlanKey(sourceNodes = [], sourceLinks = []) {
-  return `v4|${spatialClusterPlanKey(
-    sourceNodes,
-    sourceLinks,
-    SpatialLayoutMode.CONSTELLATIONS,
-  )}`;
-}
-
-/**
- * Builds one continuous, board-independent terrain. Connected communities
- * provide the broad peaks. Unlinked thoughts form the shared lowland instead
- * of being pushed into a separate "No Board" island.
- */
-export function buildBoardLandscapePlan(sourceNodes = [], sourceLinks = []) {
-  const nodes = sourceNodes.filter(finiteNode);
-  const strategyPlan = buildSpatialClusterPlan(
-    nodes,
-    sourceLinks,
-    SpatialLayoutMode.CONSTELLATIONS,
+  if (!placed.length) return placed;
+  const centre = placed.reduce(
+    (total, group) => ({ x: total.x + group.x, z: total.z + group.z }),
+    { x: 0, z: 0 },
   );
-  const connectedAnchors = flattenedClusterAnchors(strategyPlan.clusters);
+  centre.x /= placed.length;
+  centre.z /= placed.length;
+  return placed.map((group) => ({
+    ...group,
+    x: group.x - centre.x,
+    z: group.z - centre.z,
+  }));
+}
+
+export function boardLandscapePlanKey(sourceNodes = []) {
+  return sourceNodes
+    .filter(finiteNode)
+    .map((node) => `${node.id}:${getBoardLandscapeGroupIds(node).sort().join('+')}`)
+    .sort()
+    .join('|');
+}
+
+/** Builds distinct terrain regions from persisted Board membership. */
+export function buildBoardLandscapePlan(sourceNodes = []) {
+  const nodes = sourceNodes.filter(finiteNode);
+  const groups = placeGroupAnchors(collectBoardLandscapeGroups(nodes));
+  const groupById = new Map(groups.map((group) => [group.id, group]));
   const nodeLayoutById = new Map();
 
   nodes.forEach((node) => {
-    const cluster = strategyPlan.clusterByNodeId.get(node.id);
-    const unlinked = cluster?.id === UNLINKED_CLUSTER_ID;
-    const clusterAnchor = connectedAnchors.get(cluster?.id);
-    const layoutAnchor = unlinked
-      ? unlinkedAnchor(node.id)
-      : clusterAnchor || unlinkedAnchor(node.id);
+    const groupIds = getBoardLandscapeGroupIds(node);
+    const memberships = groupIds
+      .map((groupId) => groupById.get(groupId))
+      .filter(Boolean);
+    const count = Math.max(1, memberships.length);
+    const layoutAnchor = memberships.reduce(
+      (total, group) => ({
+        x: total.x + group.x / count,
+        y: 0,
+        z: total.z + group.z / count,
+      }),
+      { x: 0, y: 0, z: 0 },
+    );
 
     nodeLayoutById.set(node.id, {
-      groupId: cluster?.id || UNLINKED_CLUSTER_ID,
+      groupId: groupIds[0] || UNASSIGNED_BOARD_GROUP_ID,
       layoutAnchor,
-      layoutStrength: unlinked
-        ? { x: 0.018, y: 0.24, z: 0.018 }
-        : { x: 0.032, y: 0.24, z: 0.032 },
+      layoutStrength: { x: 0.052, y: 0.16, z: 0.052 },
     });
   });
-
-  const groups = strategyPlan.clusters.map((cluster) => ({
-    ...cluster,
-    count: cluster.nodeIds.length,
-    x: connectedAnchors.get(cluster.id)?.x || 0,
-    y: 0,
-    z: connectedAnchors.get(cluster.id)?.z || 0,
-  }));
 
   return {
     groups,
     nodeLayoutById,
     physics: {
-      internalLinkStrength: 0.2,
-      externalLinkStrength: 0.055,
-      externalLinkDistance: 250,
+      internalLinkStrength: 0.22,
+      externalLinkStrength: 0.035,
+      externalLinkDistance: 360,
       alphaDecay: 0.1,
     },
-    strategyPlan,
   };
 }

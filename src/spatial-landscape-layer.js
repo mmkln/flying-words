@@ -4,7 +4,17 @@ import {
   boardLandscapeColor,
   collectBoardLandscapeGroups,
   getBoardLandscapeGroupIds,
-} from './spatial-board-landscape.js';
+} from './spatial-board-groups.js';
+
+const LANDSCAPE_VARIANT = Object.freeze({
+  CONNECTIONS: 'connections',
+  BOARDS: 'boards',
+});
+
+function terrainBoardTint(theme, variant) {
+  if (variant === LANDSCAPE_VARIANT.BOARDS) return theme === 'dark' ? 0.58 : 0.66;
+  return theme === 'dark' ? 0.08 : 0.13;
+}
 
 function colorComponents(value) {
   const color = new THREE.Color(value);
@@ -60,7 +70,7 @@ function densestGroupCentre(members = []) {
   };
 }
 
-function createTerrainMaterial(theme) {
+function createTerrainMaterial(theme, variant) {
   return new THREE.ShaderMaterial({
     vertexColors: true,
     transparent: true,
@@ -68,6 +78,7 @@ function createTerrainMaterial(theme) {
     side: THREE.DoubleSide,
     uniforms: {
       uDark: { value: theme === 'dark' ? 1 : 0 },
+      uBoardTint: { value: terrainBoardTint(theme, variant) },
     },
     vertexShader: `
       attribute float aDensity;
@@ -86,6 +97,7 @@ function createTerrainMaterial(theme) {
     `,
     fragmentShader: `
       uniform float uDark;
+      uniform float uBoardTint;
       varying vec3 vColor;
       varying vec3 vNormal;
       varying float vElevation;
@@ -96,8 +108,7 @@ function createTerrainMaterial(theme) {
         vec3 lightDirection = normalize(vec3(-0.35, 0.82, 0.44));
         float diffuse = 0.66 + max(0.0, dot(normalize(vNormal), lightDirection)) * 0.34;
         vec3 neutral = mix(vec3(0.7, 0.72, 0.79), vec3(0.17, 0.18, 0.24), uDark);
-        float boardTint = mix(0.13, 0.08, uDark);
-        vec3 base = mix(neutral, vColor, boardTint);
+        vec3 base = mix(neutral, vColor, uBoardTint);
         vec3 shaded = base * diffuse;
 
         float contourCoordinate = vElevation / 9.5;
@@ -170,6 +181,7 @@ export function createSpatialLandscapeLayer({
   const nodeHeights = new Map();
   let terrain = null;
   let activeTheme = theme === 'dark' ? 'dark' : 'light';
+  let activeVariant = LANDSCAPE_VARIANT.CONNECTIONS;
   let visible = false;
   let requestId = 0;
   let activeRequestId = 0;
@@ -237,7 +249,24 @@ export function createSpatialLandscapeLayer({
 
   function setTheme(nextTheme) {
     activeTheme = nextTheme === 'dark' ? 'dark' : 'light';
-    if (terrain) terrain.material.uniforms.uDark.value = activeTheme === 'dark' ? 1 : 0;
+    if (!terrain) return;
+    terrain.material.uniforms.uDark.value = activeTheme === 'dark' ? 1 : 0;
+    terrain.material.uniforms.uBoardTint.value = terrainBoardTint(
+      activeTheme,
+      activeVariant,
+    );
+  }
+
+  function setVariant(nextVariant) {
+    activeVariant = nextVariant === LANDSCAPE_VARIANT.BOARDS
+      ? LANDSCAPE_VARIANT.BOARDS
+      : LANDSCAPE_VARIANT.CONNECTIONS;
+    if (terrain) {
+      terrain.material.uniforms.uBoardTint.value = terrainBoardTint(
+        activeTheme,
+        activeVariant,
+      );
+    }
   }
 
   function getNodePosition(node, target = new THREE.Vector3()) {
@@ -290,7 +319,7 @@ export function createSpatialLandscapeLayer({
     nodeHeights.clear();
     (field.nodeHeights || []).forEach(({ id, height }) => nodeHeights.set(id, height));
     const geometry = buildTerrainGeometry(field);
-    const material = createTerrainMaterial(activeTheme);
+    const material = createTerrainMaterial(activeTheme, activeVariant);
     terrain = new THREE.Mesh(geometry, material);
     terrain.renderOrder = -1;
     root.add(terrain);
@@ -338,6 +367,7 @@ export function createSpatialLandscapeLayer({
     getNodePosition,
     setData,
     setTheme,
+    setVariant,
     setVisible,
     updateLabels,
   };

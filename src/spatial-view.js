@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 import { createSpatialGraphLayout } from './spatial-graph-layout.js';
-import { getBoardLandscapeGroupIds } from './spatial-board-landscape.js';
+import { getBoardLandscapeGroupIds } from './spatial-board-groups.js';
 import { createSpatialLandscapeLayer } from './spatial-landscape-layer.js';
 import {
   SpatialLayoutMode,
+  isSpatialLandscapeMode,
   normalizeSpatialLayoutMode,
 } from './spatial-layout-mode.js';
 import {
@@ -118,12 +119,12 @@ function loadLayoutState(storageKey) {
 }
 
 function layoutStateStorageKey(layoutStorageKey, layoutMode) {
-  const suffix = layoutMode === SpatialLayoutMode.BOARD_LANDSCAPE ? ':v3' : '';
+  const suffix = isSpatialLandscapeMode(layoutMode) ? ':landscape-v1' : '';
   return `${layoutStorageKey}${layoutMode}${suffix}`;
 }
 
 function cameraStateStorageKey(storageKey, layoutMode) {
-  const suffix = layoutMode === SpatialLayoutMode.BOARD_LANDSCAPE ? ':v4' : '';
+  const suffix = isSpatialLandscapeMode(layoutMode) ? ':landscape-v1' : '';
   return `${storageKey}:${layoutMode}${suffix}`;
 }
 
@@ -200,7 +201,7 @@ export function createSpatialView({
       storedCamera.target.z,
     );
   } else {
-    if (initialLayoutMode === SpatialLayoutMode.BOARD_LANDSCAPE) {
+    if (isSpatialLandscapeMode(initialLayoutMode)) {
       camera.position.set(0, 500, 720);
       controls.target.set(0, 24, 0);
     } else {
@@ -345,7 +346,13 @@ export function createSpatialView({
   });
 
   function isLandscapeLayout() {
-    return activeLayoutMode === SpatialLayoutMode.BOARD_LANDSCAPE;
+    return isSpatialLandscapeMode(activeLayoutMode);
+  }
+
+  function landscapeVariant() {
+    return activeLayoutMode === SpatialLayoutMode.BOARD_LANDSCAPE
+      ? 'boards'
+      : 'connections';
   }
 
   function renderedNodePosition(node, target = position) {
@@ -1235,7 +1242,10 @@ export function createSpatialView({
     landscapeLayer.setVisible(landscapeVisible);
     edgeLines.visible = !landscapeVisible;
     activeEdgeLines.visible = true;
-    if (landscapeVisible) landscapeLayer.setData(nodes);
+    if (landscapeVisible) {
+      landscapeLayer.setVariant(landscapeVariant());
+      landscapeLayer.setData(nodes);
+    }
     graphBoundsDirty = true;
     nodesById = new Map(nodes.map((node) => [node.id, node]));
     if (!nodesById.has(selectedThoughtId)) selectedThoughtId = null;

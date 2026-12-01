@@ -15,12 +15,17 @@ import {
 } from './spatial-timeline-layout.js';
 import {
   SpatialLayoutMode,
+  isSpatialLandscapeMode,
   normalizeSpatialLayoutMode,
 } from './spatial-layout-mode.js';
 import {
   boardLandscapePlanKey,
   buildBoardLandscapePlan,
 } from './spatial-board-landscape.js';
+import {
+  buildConnectionLandscapePlan,
+  connectionLandscapePlanKey,
+} from './spatial-connection-landscape.js';
 
 const CLUSTER_STRENGTH = Object.freeze({ x: 0.026, y: 0.026, z: 0.026 });
 const CLUSTER_PHYSICS = Object.freeze({
@@ -50,8 +55,11 @@ function adaptClusterPlan(strategyPlan) {
 
 export function spatialLayoutPlanKey(sourceNodes = [], sourceLinks = [], mode) {
   const normalizedMode = normalizeSpatialLayoutMode(mode);
+  if (normalizedMode === SpatialLayoutMode.CONNECTION_LANDSCAPE) {
+    return `connection-landscape|${connectionLandscapePlanKey(sourceNodes, sourceLinks)}`;
+  }
   if (normalizedMode === SpatialLayoutMode.BOARD_LANDSCAPE) {
-    return `board-landscape|${boardLandscapePlanKey(sourceNodes, sourceLinks)}`;
+    return `board-landscape|${boardLandscapePlanKey(sourceNodes)}`;
   }
   if (normalizedMode === SpatialLayoutMode.HIERARCHY) {
     return hierarchyLayoutPlanKey(sourceNodes, sourceLinks);
@@ -64,8 +72,11 @@ export function spatialLayoutPlanKey(sourceNodes = [], sourceLinks = [], mode) {
 
 export function buildSpatialLayoutPlan(sourceNodes = [], sourceLinks = [], mode) {
   const normalizedMode = normalizeSpatialLayoutMode(mode);
+  if (normalizedMode === SpatialLayoutMode.CONNECTION_LANDSCAPE) {
+    return buildConnectionLandscapePlan(sourceNodes, sourceLinks);
+  }
   if (normalizedMode === SpatialLayoutMode.BOARD_LANDSCAPE) {
-    return buildBoardLandscapePlan(sourceNodes, sourceLinks);
+    return buildBoardLandscapePlan(sourceNodes);
   }
   if (normalizedMode === SpatialLayoutMode.HIERARCHY) {
     return buildHierarchyLayoutPlan(sourceNodes, sourceLinks);
@@ -80,7 +91,7 @@ export function buildSpatialLayoutPlan(sourceNodes = [], sourceLinks = [], mode)
 
 export function extendSpatialLayoutPlan(previousPlan, transition, mode) {
   const normalizedMode = normalizeSpatialLayoutMode(mode);
-  if (normalizedMode === SpatialLayoutMode.BOARD_LANDSCAPE) return null;
+  if (isSpatialLandscapeMode(normalizedMode)) return null;
   if (normalizedMode === SpatialLayoutMode.HIERARCHY) {
     return extendHierarchyLayoutPlan(previousPlan, transition);
   }

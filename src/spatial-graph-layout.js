@@ -16,6 +16,7 @@ import {
 } from './spatial-layout-plan.js';
 import {
   SpatialLayoutMode,
+  isSpatialLandscapeMode,
   normalizeSpatialLayoutMode,
 } from './spatial-layout-mode.js';
 import {
@@ -205,7 +206,7 @@ export function createSpatialGraphLayout({
     nodes = sourceNodes.map((source, index) => {
       const previous = previousById.get(source.id);
       const nodeLayout = layoutPlan.nodeLayoutById.get(source.id);
-      const landscapeLayout = layoutMode === SpatialLayoutMode.BOARD_LANDSCAPE;
+      const landscapeLayout = isSpatialLandscapeMode(layoutMode);
       const pinnedPosition = !landscapeLayout && finitePosition(source.pinnedPosition)
         ? source.pinnedPosition
         : null;

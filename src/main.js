@@ -201,6 +201,7 @@ import {
 import {
   SpatialLayoutMode,
   getSpatialLayoutLabel,
+  isSpatialLandscapeMode,
   normalizeSpatialLayoutMode,
 } from './spatial-layout-mode.js';
 import { SpatialGraphTransitionKind } from './spatial-graph-transition.js';
@@ -264,7 +265,8 @@ const LAST_SPACE_STORAGE_PREFIX = 'flying-thoughts:last-space:v2:';
 const CANVAS_CAMERA_STORAGE_PREFIX = 'flying-thoughts:canvas-camera:v1:';
 const SPATIAL_CAMERA_STORAGE_PREFIX = 'flying-thoughts:spatial-camera:v3:';
 const SPATIAL_LAYOUT_STORAGE_PREFIX = 'flying-thoughts:spatial-layout:v3:';
-const SPATIAL_LAYOUT_MODE_STORAGE_KEY = 'flying-thoughts:spatial-layout-mode:v1';
+const SPATIAL_LAYOUT_MODE_STORAGE_KEY = 'flying-thoughts:spatial-layout-mode:v2';
+const LEGACY_SPATIAL_LAYOUT_MODE_STORAGE_KEY = 'flying-thoughts:spatial-layout-mode:v1';
 const PENDING_SYNC_STORAGE_PREFIX = 'flying-thoughts:pending-sync:v1:';
 const LEGACY_OUTBOX_STORAGE_PREFIX = 'flying-thoughts:outbox:v1:';
 const OUTBOX_STORAGE_PREFIX = 'flying-thoughts:outbox:v2:';
@@ -1034,7 +1036,13 @@ function setThemeMode(nextMode) {
 
 function loadSpatialLayoutMode() {
   try {
-    return normalizeSpatialLayoutMode(localStorage.getItem(SPATIAL_LAYOUT_MODE_STORAGE_KEY));
+    const stored = localStorage.getItem(SPATIAL_LAYOUT_MODE_STORAGE_KEY);
+    if (stored) return normalizeSpatialLayoutMode(stored);
+
+    const legacy = localStorage.getItem(LEGACY_SPATIAL_LAYOUT_MODE_STORAGE_KEY);
+    return legacy === SpatialLayoutMode.BOARD_LANDSCAPE
+      ? SpatialLayoutMode.CONNECTION_LANDSCAPE
+      : normalizeSpatialLayoutMode(legacy);
   } catch {
     return SpatialLayoutMode.CONSTELLATIONS;
   }
@@ -1068,7 +1076,7 @@ function renderSpatialLayoutPicker() {
       String(option.dataset.spatialLayout === spatialLayoutMode),
     );
   });
-  spatialHelp.textContent = spatialLayoutMode === SpatialLayoutMode.BOARD_LANDSCAPE
+  spatialHelp.textContent = isSpatialLandscapeMode(spatialLayoutMode)
     ? 'Select a thought · Drag the background to rotate · Scroll to zoom'
     : 'Drag a node · Drag the background to rotate · Scroll to zoom';
 }
@@ -2846,7 +2854,7 @@ function renderThoughtInspector() {
   spatialBackButton.disabled = !canNavigateSpatialBack();
 
   const pinned = getSpatialPlacement(thought, activeSpaceId)?.pinned === true;
-  spatialInspectorPin.hidden = spatialLayoutMode === SpatialLayoutMode.BOARD_LANDSCAPE;
+  spatialInspectorPin.hidden = isSpatialLandscapeMode(spatialLayoutMode);
   spatialInspectorPin.textContent = pinned ? 'Unpin position' : 'Pin position';
   spatialInspectorPin.setAttribute('aria-pressed', String(pinned));
 }
@@ -3335,7 +3343,7 @@ function createConnectionMapThought(rawText) {
 
 function toggleSpatialPositionPin() {
   if (!isSpatialSpace(activeSpaceId) || !selectedThoughtId) return;
-  if (spatialLayoutMode === SpatialLayoutMode.BOARD_LANDSCAPE) return;
+  if (isSpatialLandscapeMode(spatialLayoutMode)) return;
   if (blockEditsDuringAccountSync()) return;
   const thought = getThoughtById(selectedThoughtId);
   if (!thought) return;

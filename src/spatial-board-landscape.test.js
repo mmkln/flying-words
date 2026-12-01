@@ -2,15 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  UNASSIGNED_BOARD_GROUP_ID,
   boardLandscapePlanKey,
   buildBoardLandscapePlan,
-  collectBoardLandscapeGroups,
 } from './spatial-board-landscape.js';
+import {
+  UNASSIGNED_BOARD_GROUP_ID,
+  collectBoardLandscapeGroups,
+} from './spatial-board-groups.js';
 
 const nodes = [
-  { id: 'a', boardGroups: [{ id: 'board-a', title: 'Alpha' }] },
-  { id: 'b', boardGroups: [{ id: 'board-b', title: 'Beta' }] },
+  { id: 'a', text: 'Alpha text', boardGroups: [{ id: 'board-a', title: 'Alpha' }] },
+  { id: 'b', text: 'Beta text', boardGroups: [{ id: 'board-b', title: 'Beta' }] },
   {
     id: 'bridge',
     boardGroups: [
@@ -34,42 +36,49 @@ test('derives Board groups and one explicit No Board region', () => {
   );
 });
 
-test('keeps Board membership out of terrain geometry', () => {
-  const links = [{ sourceId: 'a', targetId: 'bridge' }];
-  const plan = buildBoardLandscapePlan(nodes, links);
+test('uses Board membership as the only terrain geometry', () => {
+  const plan = buildBoardLandscapePlan(nodes);
+  const noLinks = buildBoardLandscapePlan(nodes, []);
+  const unrelatedLinks = buildBoardLandscapePlan(nodes, [
+    { sourceId: 'a', targetId: 'b' },
+  ]);
 
-  assert.equal(
-    plan.nodeLayoutById.get('a').groupId,
-    plan.nodeLayoutById.get('bridge').groupId,
+  assert.deepEqual(plan, noLinks);
+  assert.deepEqual(plan, unrelatedLinks);
+  assert.equal(plan.nodeLayoutById.get('a').groupId, 'board-a');
+  assert.equal(plan.nodeLayoutById.get('loose').groupId, UNASSIGNED_BOARD_GROUP_ID);
+  assert.notDeepEqual(
+    plan.nodeLayoutById.get('a').layoutAnchor,
+    plan.nodeLayoutById.get('b').layoutAnchor,
   );
-  assert.equal(plan.nodeLayoutById.get('loose').groupId, 'cluster:unlinked');
-  assert.equal(plan.nodeLayoutById.get('loose').layoutAnchor.y, 0);
 });
 
-test('Board landscape layout and graph keys are deterministic', () => {
-  const links = [{ sourceId: 'a', targetId: 'bridge' }];
-  assert.deepEqual(
-    buildBoardLandscapePlan(nodes, links),
-    buildBoardLandscapePlan(nodes, links),
-  );
+test('keeps Board regions separated by their visual footprint', () => {
+  const groups = buildBoardLandscapePlan(nodes).groups;
+
+  groups.forEach((group, index) => {
+    groups.slice(index + 1).forEach((other) => {
+      assert.ok(
+        Math.hypot(group.x - other.x, group.z - other.z)
+          >= group.radius + other.radius,
+      );
+    });
+  });
+});
+
+test('Board landscape keys depend on membership, not links or text', () => {
+  const key = boardLandscapePlanKey(nodes);
+  assert.equal(key, boardLandscapePlanKey([...nodes].reverse()));
   assert.equal(
-    boardLandscapePlanKey(nodes, links),
-    boardLandscapePlanKey([...nodes].reverse(), links),
-  );
-  assert.equal(
-    boardLandscapePlanKey(nodes, links),
-    boardLandscapePlanKey(nodes.map((node) => (
-      node.id === 'a' ? { ...node, boardGroups: [] } : node
-    )), links),
-  );
-  assert.notEqual(
-    boardLandscapePlanKey(nodes, links),
-    boardLandscapePlanKey(nodes, []),
-  );
-  assert.equal(
-    boardLandscapePlanKey(nodes, links),
+    key,
     boardLandscapePlanKey(nodes.map((node) => (
       node.id === 'a' ? { ...node, text: 'Changed meaning' } : node
-    )), links),
+    ))),
+  );
+  assert.notEqual(
+    key,
+    boardLandscapePlanKey(nodes.map((node) => (
+      node.id === 'a' ? { ...node, boardGroups: [] } : node
+    ))),
   );
 });
