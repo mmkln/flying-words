@@ -65,6 +65,7 @@ import { calculateBoardUsableRect } from './board-viewport-layout.js';
 import { calculateBoardGraphLayout } from './board-graph-layout.js';
 import {
   getCanvasPlacement,
+  getCanvasPlacementIds,
   hasCanvasPlacement,
   normalizeCanvasMeta,
   withoutCanvasPlacement,
@@ -341,6 +342,7 @@ const spatialShowAll = document.querySelector('#spatial-show-all');
 const spatialLayoutButton = document.querySelector('#spatial-layout');
 const spatialLayoutMenu = document.querySelector('#spatial-layout-menu');
 const spatialLayoutOptions = [...spatialLayoutMenu.querySelectorAll('[data-spatial-layout]')];
+const spatialHelp = document.querySelector('#spatial-help');
 const spatialResetButton = document.querySelector('#spatial-reset');
 const thoughtInspectorStack = document.querySelector('#thought-inspector-stack');
 const spatialInspector = document.querySelector('#spatial-inspector');
@@ -1066,6 +1068,9 @@ function renderSpatialLayoutPicker() {
       String(option.dataset.spatialLayout === spatialLayoutMode),
     );
   });
+  spatialHelp.textContent = spatialLayoutMode === SpatialLayoutMode.BOARD_LANDSCAPE
+    ? 'Select a thought · Drag the background to rotate · Scroll to zoom'
+    : 'Drag a node · Drag the background to rotate · Scroll to zoom';
 }
 
 function canFocusSelectedSpatialThought() {
@@ -1100,6 +1105,7 @@ function setSpatialLayoutMode(mode) {
 
 function buildSpatialSourceGraph() {
   const availableIds = new Set(thoughts.map((thought) => thought.id));
+  const boardById = new Map(boards.map((board) => [board.id, board]));
   const links = flattenConnections(thoughts).filter(({ sourceId, targetId }) => (
     availableIds.has(sourceId) && availableIds.has(targetId)
   ));
@@ -1118,6 +1124,15 @@ function buildSpatialSourceGraph() {
       createdAt: Number.isFinite(thought.createdAt) ? thought.createdAt : null,
       radius: Math.min(13, 5 + Math.sqrt(connectionCount) * 1.6),
       connectionCount,
+      boardGroups: getCanvasPlacementIds(thought)
+        .map((boardId) => boardById.get(boardId))
+        .filter(Boolean)
+        .map((board) => ({
+          id: board.id,
+          title: typeof board.title === 'string' && board.title.trim()
+            ? board.title.trim()
+            : 'Board',
+        })),
       pinnedPosition: getSpatialPlacement(thought, activeSpaceId),
     };
   });
@@ -2831,6 +2846,7 @@ function renderThoughtInspector() {
   spatialBackButton.disabled = !canNavigateSpatialBack();
 
   const pinned = getSpatialPlacement(thought, activeSpaceId)?.pinned === true;
+  spatialInspectorPin.hidden = spatialLayoutMode === SpatialLayoutMode.BOARD_LANDSCAPE;
   spatialInspectorPin.textContent = pinned ? 'Unpin position' : 'Pin position';
   spatialInspectorPin.setAttribute('aria-pressed', String(pinned));
 }
@@ -3319,6 +3335,7 @@ function createConnectionMapThought(rawText) {
 
 function toggleSpatialPositionPin() {
   if (!isSpatialSpace(activeSpaceId) || !selectedThoughtId) return;
+  if (spatialLayoutMode === SpatialLayoutMode.BOARD_LANDSCAPE) return;
   if (blockEditsDuringAccountSync()) return;
   const thought = getThoughtById(selectedThoughtId);
   if (!thought) return;
@@ -5337,6 +5354,7 @@ function applyBoardRecords(records) {
   }
 
   if (viewMode === 'spaces') renderSpacesOverview();
+  if (isSpatialSpace(activeSpaceId)) refreshSpatialGraph();
   updateUi();
 }
 

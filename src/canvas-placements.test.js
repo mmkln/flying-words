@@ -3,10 +3,28 @@ import test from 'node:test';
 
 import {
   getCanvasPlacement,
+  getCanvasPlacementIds,
   normalizeCanvasMeta,
   withoutCanvasPlacement,
   withCanvasPlacement,
 } from './canvas-placements.js';
+
+test('lists every Board placement without exposing the stored object', () => {
+  const thought = {
+    meta: {
+      canvas: {
+        version: 2,
+        placements: {
+          'board-1': { x: 10, y: 20 },
+          'board-2': { x: 30, y: 40 },
+          invalid: { x: 'nope', y: 2 },
+        },
+      },
+    },
+  };
+
+  assert.deepEqual(getCanvasPlacementIds(thought), ['board-1', 'board-2']);
+});
 
 test('adds and removes one Canvas placement without changing other metadata', () => {
   const meta = withCanvasPlacement(

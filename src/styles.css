@@ -408,6 +408,74 @@ html[data-app-ready="false"] .composer-wrap {
   pointer-events: none;
 }
 
+.spatial-landscape-label-layer {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.spatial-landscape-label-layer[hidden],
+.spatial-landscape-label[hidden] {
+  display: none;
+}
+
+.spatial-landscape-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  max-width: 250px;
+  gap: 7px;
+  min-height: 34px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  color: var(--text-primary);
+  background: var(--surface-translucent);
+  box-shadow: var(--shadow-control);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 620;
+  white-space: nowrap;
+  backdrop-filter: blur(14px) saturate(1.15);
+  pointer-events: auto;
+  cursor: pointer;
+  will-change: transform;
+}
+
+.spatial-landscape-label:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+}
+
+.spatial-landscape-label:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.spatial-landscape-label i {
+  width: 4px;
+  height: 18px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--landscape-group-color, var(--accent));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--landscape-group-color) 45%, transparent);
+}
+
+.spatial-landscape-label span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spatial-landscape-label span:last-child {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 560;
+}
+
 .spatial-label {
   --spatial-kind-color: #7055c5;
   position: absolute;

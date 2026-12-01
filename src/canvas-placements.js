@@ -30,6 +30,10 @@ export function getCanvasPlacement(thought, canvasId) {
   return placementsFromMeta(thought?.meta)[canvasId] ?? null;
 }
 
+export function getCanvasPlacementIds(thought) {
+  return Object.keys(placementsFromMeta(thought?.meta));
+}
+
 export function hasCanvasPlacement(thought, canvasId) {
   return getCanvasPlacement(thought, canvasId) !== null;
 }

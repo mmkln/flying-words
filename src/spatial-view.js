@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 import { createSpatialGraphLayout } from './spatial-graph-layout.js';
+import { getBoardLandscapeGroupIds } from './spatial-board-landscape.js';
+import { createSpatialLandscapeLayer } from './spatial-landscape-layer.js';
 import {
   SpatialLayoutMode,
   normalizeSpatialLayoutMode,
@@ -245,6 +247,8 @@ export function createSpatialView({
   const pointer = new THREE.Vector2();
   const matrix = new THREE.Matrix4();
   const position = new THREE.Vector3();
+  const sourceRenderedPosition = new THREE.Vector3();
+  const targetRenderedPosition = new THREE.Vector3();
   const scale = new THREE.Vector3(1, 1, 1);
   const identityQuaternion = new THREE.Quaternion();
   const color = new THREE.Color();
@@ -307,6 +311,27 @@ export function createSpatialView({
     onLevel: levelView,
     onCenter: fitAll,
   });
+  const landscapeLayer = createSpatialLandscapeLayer({
+    scene,
+    container,
+    theme,
+    onGroupSelect: focusLandscapeGroup,
+    onReady() {
+      graphBoundsDirty = true;
+      nodeInstancesDirty = true;
+      edgeGeometryDirty = true;
+      requestRender();
+    },
+  });
+
+  function isLandscapeLayout() {
+    return activeLayoutMode === SpatialLayoutMode.BOARD_LANDSCAPE;
+  }
+
+  function renderedNodePosition(node, target = position) {
+    if (isLandscapeLayout()) return landscapeLayer.getNodePosition(node, target);
+    return target.set(node.x, node.y, node.z);
+  }
 
   function getGraphBounds() {
     if (!graphBoundsDirty) return cachedGraphBounds;
@@ -315,11 +340,13 @@ export function createSpatialView({
     for (const node of nodes) {
       if (!finitePosition(node)) continue;
       const radius = Math.max(5, node.radius || 7);
+      renderedNodePosition(node, boundsPoint);
       graphBoundsBox.expandByPoint(boundsPoint.set(
-        node.x - radius, node.y - radius, node.z - radius,
+        boundsPoint.x - radius, boundsPoint.y - radius, boundsPoint.z - radius,
       ));
+      renderedNodePosition(node, boundsPoint);
       graphBoundsBox.expandByPoint(boundsPoint.set(
-        node.x + radius, node.y + radius, node.z + radius,
+        boundsPoint.x + radius, boundsPoint.y + radius, boundsPoint.z + radius,
       ));
     }
     cachedGraphBounds = graphBoundsBox.isEmpty()
@@ -395,6 +422,7 @@ export function createSpatialView({
     activeEdgeMaterial.color.set(dark ? 0x9d84ef : 0x7055c5);
     edgeMaterial.needsUpdate = true;
     activeEdgeMaterial.needsUpdate = true;
+    landscapeLayer.setTheme(theme);
     nodeInstancesDirty = true;
     edgeGeometryDirty = true;
     requestRender();
@@ -431,6 +459,7 @@ export function createSpatialView({
     },
     onStable(nextNodes, { transition } = {}) {
       saveLayout(nextNodes);
+      if (isLandscapeLayout()) landscapeLayer.setData(nextNodes);
       if ((initialFitPending || fitAfterLayout) && nextNodes.length) {
         initialFitPending = false;
         fitAfterLayout = false;
@@ -505,24 +534,25 @@ export function createSpatialView({
               : dimmed
                 ? 0.76
                 : 1;
-      const radius = Math.max(5, node.radius || 7);
+      const radius = isLandscapeLayout()
+        ? Math.max(1.8, (node.radius || 7) * 0.34)
+        : Math.max(5, node.radius || 7);
 
-      position.set(node.x, node.y, node.z);
+      renderedNodePosition(node, position);
       scale.setScalar(radius * visualScale);
       matrix.compose(position, identityQuaternion, scale);
       nodeMesh.setMatrixAt(instanceId, matrix);
 
-      scale.setScalar(radius * visualScale + NODE_HIT_PADDING);
+      scale.setScalar(
+        radius * visualScale + (isLandscapeLayout() ? 3.2 : NODE_HIT_PADDING),
+      );
       matrix.compose(position, identityQuaternion, scale);
       hitMesh.setMatrixAt(instanceId, matrix);
 
-      color.setHex(
-        connectionSource
-          ? CONNECTION_SOURCE_COLOR
-          : connectionTarget
-            ? CONNECTION_TARGET_COLOR
-            : KIND_COLORS[node.kind] || KIND_COLORS.thought,
-      );
+      if (connectionSource) color.setHex(CONNECTION_SOURCE_COLOR);
+      else if (connectionTarget) color.setHex(CONNECTION_TARGET_COLOR);
+      else if (isLandscapeLayout()) landscapeLayer.getNodeColor(node, color);
+      else color.setHex(KIND_COLORS[node.kind] || KIND_COLORS.thought);
       if (dimmed) color.lerp(backgroundColor, 0.68);
       else if (selected) color.lerp(white, 0.2);
       else if (hovered) color.lerp(white, 0.1);
@@ -560,8 +590,18 @@ export function createSpatialView({
         selectedThoughtId
         && (source.id === selectedThoughtId || target.id === selectedThoughtId),
       );
+      if (isLandscapeLayout() && !highlighted) return;
       const positions = highlighted ? activePositions : basePositions;
-      positions.push(source.x, source.y, source.z, target.x, target.y, target.z);
+      renderedNodePosition(source, sourceRenderedPosition);
+      renderedNodePosition(target, targetRenderedPosition);
+      positions.push(
+        sourceRenderedPosition.x,
+        sourceRenderedPosition.y,
+        sourceRenderedPosition.z,
+        targetRenderedPosition.x,
+        targetRenderedPosition.y,
+        targetRenderedPosition.z,
+      );
     });
 
     if (connectionSelection) {
@@ -578,9 +618,15 @@ export function createSpatialView({
           if (existingTargetIds.has(targetId)) return;
           const target = nodesById.get(targetId);
           if (target) {
+            renderedNodePosition(source, sourceRenderedPosition);
+            renderedNodePosition(target, targetRenderedPosition);
             activePositions.push(
-              source.x, source.y, source.z,
-              target.x, target.y, target.z,
+              sourceRenderedPosition.x,
+              sourceRenderedPosition.y,
+              sourceRenderedPosition.z,
+              targetRenderedPosition.x,
+              targetRenderedPosition.y,
+              targetRenderedPosition.z,
             );
           }
         });
@@ -609,7 +655,7 @@ export function createSpatialView({
     const height = Math.max(1, container.clientHeight);
     const candidates = nodes
       .filter((node) => {
-        position.set(node.x, node.y, node.z);
+        renderedNodePosition(node, position);
         return frustum.containsPoint(position);
       })
       .sort((first, second) => {
@@ -627,16 +673,26 @@ export function createSpatialView({
         if (connectionDifference) return connectionDifference;
         return camera.position.distanceToSquared(first) - camera.position.distanceToSquared(second);
       })
-      .filter((node) => (
-        connectionSelection
-        || !selectedThoughtId
-        || node.id === selectedThoughtId
-        || neighbourIds.has(node.id)
-        || node.id === hoveredThoughtId
-      ))
+      .filter((node) => {
+        if (connectionSelection) return true;
+        if (isLandscapeLayout()) {
+          return (
+            node.id === selectedThoughtId
+            || node.id === hoveredThoughtId
+            || neighbourIds.has(node.id)
+          );
+        }
+        return (
+          !selectedThoughtId
+          || node.id === selectedThoughtId
+          || neighbourIds.has(node.id)
+          || node.id === hoveredThoughtId
+        );
+      })
       .map((node) => {
-        projected.set(node.x, node.y, node.z).project(camera);
-        const distance = camera.position.distanceTo(node);
+        renderedNodePosition(node, position);
+        projected.copy(position).project(camera);
+        const distance = camera.position.distanceTo(position);
         const labelScale = THREE.MathUtils.clamp(760 / Math.max(520, distance), 0.72, 1);
         return {
           node,
@@ -1082,6 +1138,7 @@ export function createSpatialView({
     updateNodeInstances();
     updateEdgeGeometry();
     updateLabels();
+    landscapeLayer.updateLabels(camera);
     renderer.render(scene, camera);
 
     if (tweening || keyboardPanning || controlsChanged) requestRender();
@@ -1145,6 +1202,11 @@ export function createSpatialView({
     );
     nodes = layout.getNodes();
     links = layout.getLinks();
+    const landscapeVisible = isLandscapeLayout();
+    landscapeLayer.setVisible(landscapeVisible);
+    edgeLines.visible = !landscapeVisible;
+    activeEdgeLines.visible = true;
+    if (landscapeVisible && !nodes.length) landscapeLayer.setData([]);
     graphBoundsDirty = true;
     nodesById = new Map(nodes.map((node) => [node.id, node]));
     if (!nodesById.has(selectedThoughtId)) selectedThoughtId = null;
@@ -1254,7 +1316,7 @@ export function createSpatialView({
     cameraDirection.copy(camera.position).sub(controls.target);
     if (cameraDirection.lengthSq() < 0.001) cameraDirection.set(0, 0, 1);
     cameraDirection.normalize();
-    const target = new THREE.Vector3(node.x, node.y, node.z);
+    const target = renderedNodePosition(node, new THREE.Vector3());
     const distance = THREE.MathUtils.clamp(
       camera.position.distanceTo(controls.target),
       240,
@@ -1262,6 +1324,29 @@ export function createSpatialView({
     );
     const destination = target.clone().addScaledVector(cameraDirection, distance);
     startCameraTween(destination, target);
+    return true;
+  }
+
+  function focusLandscapeGroup(groupId) {
+    if (!isLandscapeLayout()) return false;
+    const members = nodes.filter((node) => (
+      getBoardLandscapeGroupIds(node).includes(groupId)
+    ));
+    if (!members.length) return false;
+
+    const box = new THREE.Box3();
+    members.forEach((node) => box.expandByPoint(
+      renderedNodePosition(node, new THREE.Vector3()),
+    ));
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    cameraDirection.copy(camera.position).sub(controls.target);
+    if (cameraDirection.lengthSq() < 0.001) cameraDirection.set(0, 0.55, 1);
+    cameraDirection.normalize();
+    const distance = THREE.MathUtils.clamp(sphere.radius * 3.2, 260, 1800);
+    startCameraTween(
+      sphere.center.clone().addScaledVector(cameraDirection, distance),
+      sphere.center,
+    );
     return true;
   }
 
@@ -1284,6 +1369,10 @@ export function createSpatialView({
   }
 
   function resetView() {
+    if (isLandscapeLayout()) {
+      fitAll();
+      return;
+    }
     startCameraTween(
       new THREE.Vector3(0, 160, 720),
       new THREE.Vector3(0, 0, 0),
@@ -1301,10 +1390,12 @@ export function createSpatialView({
   function getThoughtPosition(thoughtId) {
     const node = nodesById.get(thoughtId);
     if (!node) return null;
-    return { x: node.x, y: node.y, z: node.z };
+    const rendered = renderedNodePosition(node, new THREE.Vector3());
+    return { x: rendered.x, y: rendered.y, z: rendered.z };
   }
 
   function setThoughtPinned(thoughtId, pinned) {
+    if (isLandscapeLayout()) return null;
     const node = layout.setPinned(thoughtId, pinned);
     if (!node) return null;
     requestRender();
@@ -1390,6 +1481,10 @@ export function createSpatialView({
     event.preventDefault();
     event.stopImmediatePropagation();
     selectThoughtAndNotify(thoughtId);
+    if (isLandscapeLayout()) {
+      requestRender();
+      return;
+    }
     controls.enabled = false;
     renderer.domElement.setPointerCapture(event.pointerId);
     renderer.domElement.classList.add('is-node-dragging');
@@ -1506,6 +1601,7 @@ export function createSpatialView({
     orientation.dispose();
     clearKeyboardPan({ persist: false });
     layout.dispose();
+    landscapeLayer.dispose();
     controls.removeEventListener('change', requestRender);
     controls.removeEventListener('start', handleControlsStart);
     controls.removeEventListener('end', handleControlsEnd);

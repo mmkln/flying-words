@@ -17,6 +17,10 @@ import {
   SpatialLayoutMode,
   normalizeSpatialLayoutMode,
 } from './spatial-layout-mode.js';
+import {
+  boardLandscapePlanKey,
+  buildBoardLandscapePlan,
+} from './spatial-board-landscape.js';
 
 const CLUSTER_STRENGTH = Object.freeze({ x: 0.026, y: 0.026, z: 0.026 });
 const CLUSTER_PHYSICS = Object.freeze({
@@ -46,6 +50,9 @@ function adaptClusterPlan(strategyPlan) {
 
 export function spatialLayoutPlanKey(sourceNodes = [], sourceLinks = [], mode) {
   const normalizedMode = normalizeSpatialLayoutMode(mode);
+  if (normalizedMode === SpatialLayoutMode.BOARD_LANDSCAPE) {
+    return `board-landscape|${boardLandscapePlanKey(sourceNodes)}`;
+  }
   if (normalizedMode === SpatialLayoutMode.HIERARCHY) {
     return hierarchyLayoutPlanKey(sourceNodes, sourceLinks);
   }
@@ -57,6 +64,9 @@ export function spatialLayoutPlanKey(sourceNodes = [], sourceLinks = [], mode) {
 
 export function buildSpatialLayoutPlan(sourceNodes = [], sourceLinks = [], mode) {
   const normalizedMode = normalizeSpatialLayoutMode(mode);
+  if (normalizedMode === SpatialLayoutMode.BOARD_LANDSCAPE) {
+    return buildBoardLandscapePlan(sourceNodes);
+  }
   if (normalizedMode === SpatialLayoutMode.HIERARCHY) {
     return buildHierarchyLayoutPlan(sourceNodes, sourceLinks);
   }
@@ -70,6 +80,7 @@ export function buildSpatialLayoutPlan(sourceNodes = [], sourceLinks = [], mode)
 
 export function extendSpatialLayoutPlan(previousPlan, transition, mode) {
   const normalizedMode = normalizeSpatialLayoutMode(mode);
+  if (normalizedMode === SpatialLayoutMode.BOARD_LANDSCAPE) return null;
   if (normalizedMode === SpatialLayoutMode.HIERARCHY) {
     return extendHierarchyLayoutPlan(previousPlan, transition);
   }
