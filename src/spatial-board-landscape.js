@@ -16,6 +16,11 @@ const UNLINKED_CLUSTER_ID = 'cluster:unlinked';
 const LANDSCAPE_RADIUS_X = 680;
 const LANDSCAPE_RADIUS_Z = 470;
 const CONNECTED_CLUSTER_SPAN = 520;
+const STOP_WORDS = new Set([
+  'and', 'are', 'but', 'for', 'from', 'have', 'that', 'the', 'this', 'with',
+  'або', 'але', 'для', 'його', 'мене', 'про', 'так', 'там', 'треба', 'цей',
+  'как', 'что', 'это', 'или', 'якщо', 'коли', 'щоб', 'який', 'яка',
+]);
 
 function hashString(value) {
   let hash = 2166136261;
@@ -47,15 +52,57 @@ function normalizeBoardGroups(node) {
     });
 }
 
-function unlinkedAnchor(nodeId) {
-  const radial = (hashString(`${nodeId}:landscape-radius`) + 0.5) / 0x100000000;
-  const angular = (hashString(`${nodeId}:landscape-angle`) + 0.5) / 0x100000000;
-  const radius = Math.sqrt(radial);
-  const angle = angular * Math.PI * 2;
+function hashUnit(value) {
+  return (hashString(value) / 0xffffffff) * 2 - 1;
+}
+
+function lexicalFeatures(text) {
+  const words = String(text || '')
+    .normalize('NFKC')
+    .toLocaleLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) || [];
+  const features = [];
+
+  words.slice(0, 80).forEach((word) => {
+    if (word.length < 3 || STOP_WORDS.has(word)) return;
+    features.push({ value: `word:${word}`, weight: 1.35 });
+    const compact = `^${word}$`;
+    for (let index = 0; index <= Math.min(compact.length - 3, 10); index += 1) {
+      features.push({ value: `tri:${compact.slice(index, index + 3)}`, weight: 0.42 });
+    }
+  });
+  return features;
+}
+
+function lexicalAnchor(node) {
+  const features = lexicalFeatures(node?.text);
+  if (!features.length) {
+    const radial = (hashString(`${node.id}:landscape-radius`) + 0.5) / 0x100000000;
+    const angular = (hashString(`${node.id}:landscape-angle`) + 0.5) / 0x100000000;
+    const radius = Math.sqrt(radial);
+    const angle = angular * Math.PI * 2;
+    return {
+      x: Math.cos(angle) * radius * LANDSCAPE_RADIUS_X,
+      y: 0,
+      z: Math.sin(angle) * radius * LANDSCAPE_RADIUS_Z,
+    };
+  }
+
+  let x = 0;
+  let z = 0;
+  let energy = 0;
+  features.forEach(({ value, weight }) => {
+    x += hashUnit(`${value}:x`) * weight;
+    z += hashUnit(`${value}:z`) * weight;
+    energy += weight * weight;
+  });
+  const normalization = Math.sqrt(Math.max(1, energy));
+  const jitterX = hashUnit(`${node.id}:lexical-jitter-x`) * 0.055;
+  const jitterZ = hashUnit(`${node.id}:lexical-jitter-z`) * 0.055;
   return {
-    x: Math.cos(angle) * radius * LANDSCAPE_RADIUS_X,
+    x: Math.tanh(x / normalization * 0.9 + jitterX) * LANDSCAPE_RADIUS_X,
     y: 0,
-    z: Math.sin(angle) * radius * LANDSCAPE_RADIUS_Z,
+    z: Math.tanh(z / normalization * 0.9 + jitterZ) * LANDSCAPE_RADIUS_Z,
   };
 }
 
@@ -127,11 +174,16 @@ export function collectBoardLandscapeGroups(sourceNodes = []) {
  * overlay; connections determine the landscape topology.
  */
 export function boardLandscapePlanKey(sourceNodes = [], sourceLinks = []) {
-  return `v2|${spatialClusterPlanKey(
+  const textSignature = sourceNodes
+    .filter(finiteNode)
+    .map((node) => `${node.id}:${hashString(String(node.text || ''))}`)
+    .sort()
+    .join(',');
+  return `v3|${spatialClusterPlanKey(
     sourceNodes,
     sourceLinks,
     SpatialLayoutMode.CONSTELLATIONS,
-  )}`;
+  )}|${textSignature}`;
 }
 
 /**
@@ -152,9 +204,17 @@ export function buildBoardLandscapePlan(sourceNodes = [], sourceLinks = []) {
   nodes.forEach((node) => {
     const cluster = strategyPlan.clusterByNodeId.get(node.id);
     const unlinked = cluster?.id === UNLINKED_CLUSTER_ID;
+    const textAnchor = lexicalAnchor(node);
+    const clusterAnchor = connectedAnchors.get(cluster?.id);
     const layoutAnchor = unlinked
-      ? unlinkedAnchor(node.id)
-      : connectedAnchors.get(cluster?.id) || { x: 0, y: 0, z: 0 };
+      ? textAnchor
+      : clusterAnchor
+        ? {
+            x: clusterAnchor.x * 0.78 + textAnchor.x * 0.22,
+            y: 0,
+            z: clusterAnchor.z * 0.78 + textAnchor.z * 0.22,
+          }
+        : textAnchor;
 
     nodeLayoutById.set(node.id, {
       groupId: cluster?.id || UNLINKED_CLUSTER_ID,

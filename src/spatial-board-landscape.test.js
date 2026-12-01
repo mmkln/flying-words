@@ -66,4 +66,10 @@ test('Board landscape layout and graph keys are deterministic', () => {
     boardLandscapePlanKey(nodes, links),
     boardLandscapePlanKey(nodes, []),
   );
+  assert.notEqual(
+    boardLandscapePlanKey(nodes, links),
+    boardLandscapePlanKey(nodes.map((node) => (
+      node.id === 'a' ? { ...node, text: 'Changed meaning' } : node
+    )), links),
+  );
 });

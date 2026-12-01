@@ -118,7 +118,7 @@ function loadLayoutState(storageKey) {
 }
 
 function layoutStateStorageKey(layoutStorageKey, layoutMode) {
-  const suffix = layoutMode === SpatialLayoutMode.BOARD_LANDSCAPE ? ':v2' : '';
+  const suffix = layoutMode === SpatialLayoutMode.BOARD_LANDSCAPE ? ':v3' : '';
   return `${layoutStorageKey}${layoutMode}${suffix}`;
 }
 
