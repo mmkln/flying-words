@@ -14,7 +14,10 @@ import {
   extendSpatialLayoutPlan,
   spatialLayoutPlanKey,
 } from './spatial-layout-plan.js';
-import { normalizeSpatialLayoutMode } from './spatial-layout-mode.js';
+import {
+  SpatialLayoutMode,
+  normalizeSpatialLayoutMode,
+} from './spatial-layout-mode.js';
 import {
   SpatialGraphTransitionKind,
   normalizeSpatialGraphTransition,
@@ -30,6 +33,7 @@ const CROSS_CLUSTER_DISTANCE = 460;
 const LINKED_NODE_ENTRY_OFFSET = Object.freeze({ x: 72, y: -36, z: 48 });
 const LINKED_NODE_ALPHA = 0.22;
 const DEFAULT_LAYOUT_ALPHA = 0.9;
+const DEFAULT_ALPHA_DECAY = 0.035;
 
 function finitePosition(value) {
   return Boolean(
@@ -196,11 +200,13 @@ export function createSpatialGraphLayout({
       ...DEFAULT_SPATIAL_LAYOUT_PHYSICS,
       ...(layoutPlan?.physics || {}),
     };
+    simulation.alphaDecay(activePhysics.alphaDecay || DEFAULT_ALPHA_DECAY);
 
     nodes = sourceNodes.map((source, index) => {
       const previous = previousById.get(source.id);
       const nodeLayout = layoutPlan.nodeLayoutById.get(source.id);
-      const pinnedPosition = finitePosition(source.pinnedPosition)
+      const landscapeLayout = layoutMode === SpatialLayoutMode.BOARD_LANDSCAPE;
+      const pinnedPosition = !landscapeLayout && finitePosition(source.pinnedPosition)
         ? source.pinnedPosition
         : null;
       const insertionPosition = (
@@ -220,12 +226,21 @@ export function createSpatialGraphLayout({
       )
         ? previous
         : null;
+      const seededPosition = seedSpatialPosition(source.id, index);
+      const landscapePosition = landscapeLayout && finitePosition(nodeLayout?.layoutAnchor)
+        ? {
+            x: nodeLayout.layoutAnchor.x + seededPosition.x * 0.075,
+            y: 0,
+            z: nodeLayout.layoutAnchor.z + seededPosition.z * 0.075,
+          }
+        : null;
       const initial = pinnedPosition
         || insertionPosition
         || preservedPosition
         || (finitePosition(source) ? source : null)
         || (finitePosition(previous) ? previous : null)
-        || seedSpatialPosition(source.id, index);
+        || landscapePosition
+        || seededPosition;
       const pinned = pinnedPosition?.pinned === true;
 
       return {

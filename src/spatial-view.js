@@ -122,6 +122,11 @@ function layoutStateStorageKey(layoutStorageKey, layoutMode) {
   return `${layoutStorageKey}${layoutMode}${suffix}`;
 }
 
+function cameraStateStorageKey(storageKey, layoutMode) {
+  const suffix = layoutMode === SpatialLayoutMode.BOARD_LANDSCAPE ? ':v3' : '';
+  return `${storageKey}:${layoutMode}${suffix}`;
+}
+
 function createLabelPool(layer) {
   return Array.from({ length: MAX_VISIBLE_LABELS }, () => {
     const label = document.createElement('span');
@@ -149,6 +154,7 @@ export function createSpatialView({
   onDismissRequest = () => {},
   onError = () => {},
 }) {
+  const initialLayoutMode = normalizeSpatialLayoutMode(layoutMode);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(48, 1, 1, 10000);
   camera.up.set(0, 1, 0);
@@ -179,7 +185,9 @@ export function createSpatialView({
   controls.maxPolarAngle = THREE.MathUtils.degToRad(170);
   controls.screenSpacePanning = true;
 
-  const storedCamera = loadCameraState(storageKey);
+  const storedCamera = loadCameraState(
+    cameraStateStorageKey(storageKey, initialLayoutMode),
+  );
   if (storedCamera) {
     camera.position.set(
       storedCamera.position.x,
@@ -300,7 +308,7 @@ export function createSpatialView({
   let gamepadAimedThoughtId = null;
   let cameraRoll = storedCamera?.roll ?? 0;
   let controlsInteracting = false;
-  let activeLayoutMode = normalizeSpatialLayoutMode(layoutMode);
+  let activeLayoutMode = initialLayoutMode;
   let layoutCache = loadLayoutState(
     layoutStateStorageKey(layoutStorageKey, activeLayoutMode),
   );
@@ -376,7 +384,10 @@ export function createSpatialView({
 
   function saveCamera() {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(getCameraState()));
+      localStorage.setItem(
+        cameraStateStorageKey(storageKey, activeLayoutMode),
+        JSON.stringify(getCameraState()),
+      );
     } catch {
       // Camera persistence is optional; rendering should continue without it.
     }
@@ -1175,6 +1186,7 @@ export function createSpatialView({
       : null;
     const normalizedLayoutMode = normalizeSpatialLayoutMode(nextLayoutMode);
     if (normalizedLayoutMode !== activeLayoutMode) {
+      saveCamera();
       activeLayoutMode = normalizedLayoutMode;
       layoutCache = loadLayoutState(
         layoutStateStorageKey(layoutStorageKey, activeLayoutMode),
@@ -1218,7 +1230,7 @@ export function createSpatialView({
     landscapeLayer.setVisible(landscapeVisible);
     edgeLines.visible = !landscapeVisible;
     activeEdgeLines.visible = true;
-    if (landscapeVisible && !nodes.length) landscapeLayer.setData([]);
+    if (landscapeVisible) landscapeLayer.setData(nodes);
     graphBoundsDirty = true;
     nodesById = new Map(nodes.map((node) => [node.id, node]));
     if (!nodesById.has(selectedThoughtId)) selectedThoughtId = null;

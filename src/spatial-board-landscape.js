@@ -240,6 +240,7 @@ export function buildBoardLandscapePlan(sourceNodes = [], sourceLinks = []) {
       internalLinkStrength: 0.2,
       externalLinkStrength: 0.055,
       externalLinkDistance: 250,
+      alphaDecay: 0.1,
     },
     strategyPlan,
   };
