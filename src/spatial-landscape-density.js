@@ -113,6 +113,7 @@ function sampleGrid(values, width, height, u, v) {
 export function buildLandscapeDensityField(sourcePoints = [], {
   resolution = DEFAULT_RESOLUTION,
   sigma = DEFAULT_SIGMA,
+  profile = 'connections',
 } = {}) {
   const points = sourcePoints.filter(finitePoint);
   const bounds = landscapeBounds(points);
@@ -138,28 +139,49 @@ export function buildLandscapeDensityField(sourcePoints = [], {
     blue[index] += pointColor[2];
   });
 
-  const broadKernel = gaussianKernel(clamp(sigma, 1.4, 4));
-  const localKernel = gaussianKernel(clamp(sigma * 0.42, 0.8, 1.5));
-  const broadDensity = blur(density, width, height, broadKernel);
-  const localDensity = blur(density, width, height, localKernel);
-  const blurredRed = blur(red, width, height, broadKernel);
-  const blurredGreen = blur(green, width, height, broadKernel);
-  const blurredBlue = blur(blue, width, height, broadKernel);
-  const broadNormalized = normalizedLoggedDensity(broadDensity, 0.97);
-  const localNormalized = normalizedLoggedDensity(localDensity, 0.985);
-
   const heights = new Float32Array(size);
   const colors = new Float32Array(size * 3);
   const alpha = new Float32Array(size);
-  for (let index = 0; index < size; index += 1) {
-    const lowland = clamp((broadNormalized[index] - 0.008) / 0.992, 0, 1);
-    const peak = clamp((localNormalized[index] - 0.065) / 0.935, 0, 1);
-    heights[index] = Math.pow(lowland, 0.78) * 42 + Math.pow(peak, 1.55) * 78;
-    alpha[index] = Math.pow(lowland, 0.62);
-    const weight = Math.max(0.00001, broadDensity[index]);
-    colors[index * 3] = blurredRed[index] / weight;
-    colors[index * 3 + 1] = blurredGreen[index] / weight;
-    colors[index * 3 + 2] = blurredBlue[index] / weight;
+  if (profile === 'boards') {
+    const kernel = gaussianKernel(clamp(sigma * 0.58, 0.8, 2.2));
+    const blurredDensity = blur(density, width, height, kernel);
+    const blurredRed = blur(red, width, height, kernel);
+    const blurredGreen = blur(green, width, height, kernel);
+    const blurredBlue = blur(blue, width, height, kernel);
+    let maximum = 0;
+    blurredDensity.forEach((value) => { maximum = Math.max(maximum, value); });
+
+    for (let index = 0; index < size; index += 1) {
+      const normalized = maximum ? blurredDensity[index] / maximum : 0;
+      const visibleDensity = normalized < 0.012 ? 0 : normalized;
+      heights[index] = Math.pow(visibleDensity, 0.72) * 118;
+      alpha[index] = visibleDensity;
+      const weight = Math.max(0.00001, blurredDensity[index]);
+      colors[index * 3] = blurredRed[index] / weight;
+      colors[index * 3 + 1] = blurredGreen[index] / weight;
+      colors[index * 3 + 2] = blurredBlue[index] / weight;
+    }
+  } else {
+    const broadKernel = gaussianKernel(clamp(sigma, 1.4, 4));
+    const localKernel = gaussianKernel(clamp(sigma * 0.42, 0.8, 1.5));
+    const broadDensity = blur(density, width, height, broadKernel);
+    const localDensity = blur(density, width, height, localKernel);
+    const blurredRed = blur(red, width, height, broadKernel);
+    const blurredGreen = blur(green, width, height, broadKernel);
+    const blurredBlue = blur(blue, width, height, broadKernel);
+    const broadNormalized = normalizedLoggedDensity(broadDensity, 0.97);
+    const localNormalized = normalizedLoggedDensity(localDensity, 0.985);
+
+    for (let index = 0; index < size; index += 1) {
+      const lowland = clamp((broadNormalized[index] - 0.008) / 0.992, 0, 1);
+      const peak = clamp((localNormalized[index] - 0.065) / 0.935, 0, 1);
+      heights[index] = Math.pow(lowland, 0.78) * 42 + Math.pow(peak, 1.55) * 78;
+      alpha[index] = Math.pow(lowland, 0.62);
+      const weight = Math.max(0.00001, broadDensity[index]);
+      colors[index * 3] = blurredRed[index] / weight;
+      colors[index * 3 + 1] = blurredGreen[index] / weight;
+      colors[index * 3 + 2] = blurredBlue[index] / weight;
+    }
   }
 
   const nodeHeights = points.map((point) => ({

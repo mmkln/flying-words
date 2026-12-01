@@ -29,3 +29,25 @@ test('dense thoughts rise above an isolated thought', () => {
   assert.ok([...field.colors].every(Number.isFinite));
   assert.ok([...field.alpha].every(Number.isFinite));
 });
+
+test('Board profile keeps separated groups as distinct terrain islands', () => {
+  const points = [
+    ...Array.from({ length: 20 }, (_, index) => ({
+      id: `left-${index}`,
+      x: -300 + (index % 5) * 3,
+      z: Math.floor(index / 5) * 3,
+      color: [0.8, 0.2, 0.4],
+    })),
+    ...Array.from({ length: 20 }, (_, index) => ({
+      id: `right-${index}`,
+      x: 300 + (index % 5) * 3,
+      z: Math.floor(index / 5) * 3,
+      color: [0.2, 0.7, 0.5],
+    })),
+  ];
+  const field = buildLandscapeDensityField(points, { profile: 'boards' });
+  const midpoint = Math.floor(field.height / 2) * field.width
+    + Math.floor(field.width / 2);
+
+  assert.equal(field.alpha[midpoint], 0);
+});

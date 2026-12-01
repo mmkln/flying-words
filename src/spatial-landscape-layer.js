@@ -238,7 +238,11 @@ export function createSpatialLandscapeLayer({
       color: blendedNodeColor(node).toArray(),
     }));
     activeRequestId = ++requestId;
-    ensureWorker().postMessage({ requestId: activeRequestId, points });
+    ensureWorker().postMessage({
+      requestId: activeRequestId,
+      points,
+      profile: activeVariant,
+    });
   }
 
   function setVisible(nextVisible) {
