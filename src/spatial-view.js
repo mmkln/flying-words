@@ -123,7 +123,7 @@ function layoutStateStorageKey(layoutStorageKey, layoutMode) {
 }
 
 function cameraStateStorageKey(storageKey, layoutMode) {
-  const suffix = layoutMode === SpatialLayoutMode.BOARD_LANDSCAPE ? ':v3' : '';
+  const suffix = layoutMode === SpatialLayoutMode.BOARD_LANDSCAPE ? ':v4' : '';
   return `${storageKey}:${layoutMode}${suffix}`;
 }
 
@@ -200,8 +200,13 @@ export function createSpatialView({
       storedCamera.target.z,
     );
   } else {
-    camera.position.set(0, 160, 720);
-    controls.target.set(0, 0, 0);
+    if (initialLayoutMode === SpatialLayoutMode.BOARD_LANDSCAPE) {
+      camera.position.set(0, 500, 720);
+      controls.target.set(0, 24, 0);
+    } else {
+      camera.position.set(0, 160, 720);
+      controls.target.set(0, 0, 0);
+    }
   }
   controls.update();
 
@@ -1382,8 +1387,9 @@ export function createSpatialView({
     if (cameraDirection.lengthSq() < 0.001) cameraDirection.set(0, 0, 1);
     cameraDirection.normalize();
     const halfFov = THREE.MathUtils.degToRad(camera.fov * 0.5);
+    const framing = isLandscapeLayout() ? 0.84 : 1.18;
     const distance = THREE.MathUtils.clamp(
-      (sphere.radius / Math.max(0.2, Math.sin(halfFov))) * 1.18,
+      (sphere.radius / Math.max(0.2, Math.sin(halfFov))) * framing,
       220,
       4200,
     );
