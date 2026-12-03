@@ -179,6 +179,18 @@ import {
   withBoardCatalogRank,
 } from './board-catalog-order.js';
 import { createBoardReorderController } from './board-reorder-controller.js';
+import {
+  addRecentBoardId,
+  isBoardFavorite,
+  loadRecentBoardIds,
+  normalizeRecentBoardIds,
+  saveRecentBoardIds,
+  withBoardFavorite,
+} from './board-navigation-preferences.js';
+import {
+  createBoardFavoriteButton,
+  createBoardSwitcher,
+} from './board-switcher.js';
 import { deriveAppChromeState } from './app-chrome-state.js';
 import {
   buildSpaceUrl,
@@ -615,7 +627,11 @@ let boardGeometry = applyBoardGeometryCss(DEFAULT_BOARD_GEOMETRY);
 let boards = [];
 let workspaces = [];
 let activeWorkspaceFilter = WorkspaceFilter.ALL;
-let workspaceMutationInFlight = false;
+let catalogMutationInFlight = false;
+let catalogBoardFilter = 'all';
+let recentBoardIds = [];
+let recentBoardAccountId = null;
+let boardSwitcher = null;
 let boardReorderController = null;
 let workspaceCreatorOpen = false;
 let editingBoardId = null;
@@ -5343,6 +5359,13 @@ function applyBoardRecords(records) {
   const previousSpaceId = activeSpaceId;
   const wasBoardActive = isCanvasSpace(previousSpaceId);
   boards = Array.isArray(records) ? records : [];
+  const validBoardIds = new Set(boards.map(({ id }) => id));
+  if (recentBoardAccountId !== (auth?.id || null)) {
+    recentBoardAccountId = auth?.id || null;
+    recentBoardIds = loadRecentBoardIds(localStorage, recentBoardAccountId, validBoardIds);
+  } else {
+    recentBoardIds = normalizeRecentBoardIds(recentBoardIds, validBoardIds);
+  }
   if (editingBoardId && !boards.some((board) => board.id === editingBoardId)) {
     editingBoardId = null;
   }
@@ -5364,6 +5387,7 @@ function applyBoardRecords(records) {
   if (viewMode === 'spaces') renderSpacesOverview();
   if (isSpatialSpace(activeSpaceId)) refreshSpatialGraph();
   updateUi();
+  boardSwitcher?.render();
 }
 
 function applyWorkspaceRecords(records) {
@@ -5373,6 +5397,7 @@ function applyWorkspaceRecords(records) {
   }
   if (viewMode === 'spaces') renderSpacesOverview();
   renderAppChrome();
+  boardSwitcher?.render();
 }
 
 async function loadBoardCatalog() {
@@ -5439,6 +5464,7 @@ async function createBoard({ workspaceId = workspaceIdForBoardCreation() } = {})
     return;
   }
   if (blockEditsDuringAccountSync()) return;
+  if (catalogMutationInFlight) return;
 
   try {
     const board = await createBoardRecord(nextBoardTitle(), workspaceId);
@@ -5452,9 +5478,9 @@ async function createBoard({ workspaceId = workspaceIdForBoardCreation() } = {})
 
 async function createWorkspace(rawName) {
   const name = rawName.trim();
-  if (!name || workspaceMutationInFlight || !auth) return;
+  if (!name || catalogMutationInFlight || !auth) return;
 
-  workspaceMutationInFlight = true;
+  catalogMutationInFlight = true;
   renderSpacesOverview();
   try {
     const workspace = await requestApi('/workspaces/', {
@@ -5469,13 +5495,13 @@ async function createWorkspace(rawName) {
   } catch (error) {
     announce(`Could not create Workspace: ${error.message}`);
   } finally {
-    workspaceMutationInFlight = false;
+    catalogMutationInFlight = false;
     if (viewMode === 'spaces') renderSpacesOverview();
   }
 }
 
 async function moveBoardToWorkspace(boardId, workspaceId) {
-  if (!auth || workspaceMutationInFlight) return;
+  if (!auth || catalogMutationInFlight || boardRenameInFlight) return;
 
   const boardToMove = boards.find((board) => board.id === boardId);
   if (!boardToMove) return;
@@ -5486,7 +5512,7 @@ async function moveBoardToWorkspace(boardId, workspaceId) {
   });
   const meta = withBoardCatalogRank(boardToMove.meta, rank);
 
-  workspaceMutationInFlight = true;
+  catalogMutationInFlight = true;
   closeBoardActionsMenus();
   try {
     const updatedBoard = await requestApi(`/boards/${boardId}/`, {
@@ -5503,7 +5529,7 @@ async function moveBoardToWorkspace(boardId, workspaceId) {
   } catch (error) {
     announce(`Could not move Board: ${error.message}`);
   } finally {
-    workspaceMutationInFlight = false;
+    catalogMutationInFlight = false;
     if (viewMode === 'spaces') renderSpacesOverview();
   }
 }
@@ -5511,7 +5537,8 @@ async function moveBoardToWorkspace(boardId, workspaceId) {
 async function reorderBoard({ boardId, previousId, nextId }) {
   if (
     !auth
-    || workspaceMutationInFlight
+    || catalogMutationInFlight
+    || boardRenameInFlight
     || activeWorkspaceFilter === WorkspaceFilter.ALL
   ) return;
 
@@ -5540,7 +5567,7 @@ async function reorderBoard({ boardId, previousId, nextId }) {
 
   const previousBoards = boards;
   const meta = withBoardCatalogRank(board.meta, rank);
-  workspaceMutationInFlight = true;
+  catalogMutationInFlight = true;
   applyBoardRecords(boards.map((candidate) => (
     candidate.id === boardId ? { ...candidate, meta } : candidate
   )));
@@ -5558,8 +5585,58 @@ async function reorderBoard({ boardId, previousId, nextId }) {
     applyBoardRecords(previousBoards);
     announce(`Could not reorder Board: ${error.message}`);
   } finally {
-    workspaceMutationInFlight = false;
+    catalogMutationInFlight = false;
     if (viewMode === 'spaces') renderSpacesOverview();
+  }
+}
+
+async function toggleBoardFavorite(boardId) {
+  if (
+    !auth
+    || catalogMutationInFlight
+    || boardRenameInFlight
+    || editingBoardId
+    || boardDeleteInFlight
+  ) return;
+  const board = boards.find(({ id }) => id === boardId);
+  if (!board) return;
+
+  const accountId = auth.id;
+  const previousBoards = boards;
+  const favorite = !isBoardFavorite(board);
+  const meta = withBoardFavorite(board.meta, favorite);
+  const restoreCatalogFocus = viewMode === 'spaces'
+    && document.activeElement?.dataset?.favoriteBoardId === boardId;
+  catalogMutationInFlight = true;
+  applyBoardRecords(boards.map((candidate) => (
+    candidate.id === boardId ? { ...candidate, meta } : candidate
+  )));
+
+  try {
+    const updatedBoard = await requestApi(`/boards/${boardId}/`, {
+      method: 'PATCH',
+      body: { meta },
+    });
+    if (auth?.id !== accountId) return;
+    applyBoardRecords(boards.map((candidate) => (
+      candidate.id === boardId ? updatedBoard : candidate
+    )));
+    announce(`${updatedBoard.title} ${favorite ? 'pinned' : 'unpinned'}.`);
+  } catch (error) {
+    if (auth?.id !== accountId) return;
+    applyBoardRecords(previousBoards);
+    announce(`Could not update pinned Boards: ${error.message}`);
+  } finally {
+    catalogMutationInFlight = false;
+    if (viewMode === 'spaces') {
+      renderSpacesOverview();
+      if (restoreCatalogFocus) {
+        ([...spacesGrid.querySelectorAll('[data-favorite-board-id]')]
+          .find(({ dataset }) => dataset.favoriteBoardId === boardId)
+          || spacesGrid.querySelector('.spaces-board-filter-option[aria-pressed="true"]'))?.focus();
+      }
+    }
+    boardSwitcher?.render();
   }
 }
 
@@ -5574,7 +5651,11 @@ function focusBoardTitleInput(boardId) {
 }
 
 function startBoardRename(boardId, { returnFocus = 'actions' } = {}) {
-  if (boardRenameInFlight || !boards.some((board) => board.id === boardId)) return;
+  if (
+    boardRenameInFlight
+    || catalogMutationInFlight
+    || !boards.some((board) => board.id === boardId)
+  ) return;
   editingBoardId = boardId;
   boardRenameReturnFocus = returnFocus;
   renderSpacesOverview();
@@ -5596,7 +5677,7 @@ function cancelBoardRename({ restoreFocus = true } = {}) {
 }
 
 async function renameBoard(boardId, rawTitle) {
-  if (boardRenameInFlight || editingBoardId !== boardId) return;
+  if (boardRenameInFlight || catalogMutationInFlight || editingBoardId !== boardId) return;
 
   const board = boards.find((candidate) => candidate.id === boardId);
   const title = rawTitle.trim();
@@ -8707,7 +8788,7 @@ function createBoardActions(space) {
     option.type = 'button';
     option.className = 'space-board-workspace-option';
     option.textContent = `${current ? '✓ ' : ''}${workspace.name}`;
-    option.disabled = current || workspaceMutationInFlight;
+    option.disabled = current || catalogMutationInFlight;
     option.addEventListener('click', () => {
       void moveBoardToWorkspace(space.id, workspace.id);
     });
@@ -8974,6 +9055,12 @@ function createSpaceTile(space, canvasWidth, canvasHeight, { reorderable = false
 
   tile.append(openButton, footer);
   if (!choosingPlacementTarget && canRenameBoard && editingBoardId !== space.id) {
+    const board = boards.find(({ id }) => id === space.id);
+    tile.append(createBoardFavoriteButton(board, {
+      className: 'space-tile-favorite',
+      disabled: catalogMutationInFlight,
+      onToggle: toggleBoardFavorite,
+    }));
     tile.append(createBoardActions(space));
   }
 
@@ -9056,7 +9143,7 @@ function createWorkspaceCreator() {
     button.type = 'button';
     button.className = 'spaces-new-workspace';
     button.textContent = '+ New Workspace';
-    button.disabled = !auth || workspaceMutationInFlight;
+    button.disabled = !auth || catalogMutationInFlight;
     button.addEventListener('click', () => {
       workspaceCreatorOpen = true;
       renderSpacesOverview();
@@ -9072,7 +9159,7 @@ function createWorkspaceCreator() {
   input.maxLength = 120;
   input.placeholder = 'Workspace name';
   input.setAttribute('aria-label', 'Workspace name');
-  input.disabled = workspaceMutationInFlight;
+  input.disabled = catalogMutationInFlight;
   form.append(input);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -9156,15 +9243,19 @@ function createWorkspaceBoardContent({
   const grid = document.createElement('div');
   const filteredBoards = boardsForWorkspace(boards, activeWorkspaceFilter);
   const legacyRanks = createLegacyBoardRankMap(boards);
-  const visibleBoards = activeWorkspaceFilter === WorkspaceFilter.ALL
+  const orderedBoards = activeWorkspaceFilter === WorkspaceFilter.ALL
     ? filteredBoards
     : sortBoardsByCatalogRank(filteredBoards, legacyRanks);
+  const visibleBoards = !choosingPlacementTarget && catalogBoardFilter === 'pinned'
+    ? orderedBoards.filter(isBoardFavorite)
+    : orderedBoards;
   const boardSpaces = normalizeBoardSpaces(visibleBoards);
   const reorderable = Boolean(
     auth
     && !choosingPlacementTarget
     && activeWorkspaceFilter !== WorkspaceFilter.ALL
-    && !workspaceMutationInFlight
+    && catalogBoardFilter === 'all'
+    && !catalogMutationInFlight
     && !editingBoardId
     && !pendingBoardDeletionId
   );
@@ -9194,10 +9285,42 @@ function createWorkspaceBoardContent({
 
   titleGroup.append(heading, description);
   header.append(titleGroup);
-  if (auth) grid.append(createNewBoardTile());
+  if (!choosingPlacementTarget) {
+    const filter = document.createElement('div');
+    filter.className = 'spaces-board-filter';
+    filter.setAttribute('role', 'group');
+    filter.setAttribute('aria-label', 'Filter Boards');
+    [
+      { id: 'all', label: 'All' },
+      { id: 'pinned', label: 'Pinned' },
+    ].forEach(({ id, label }) => {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.textContent = label;
+      option.className = 'spaces-board-filter-option';
+      option.setAttribute('aria-pressed', String(catalogBoardFilter === id));
+      option.addEventListener('click', () => {
+        if (catalogBoardFilter === id) return;
+        catalogBoardFilter = id;
+        renderSpacesOverview();
+        spacesGrid.querySelector(`.spaces-board-filter-option[aria-pressed="true"]`)?.focus();
+      });
+      filter.append(option);
+    });
+    header.append(filter);
+  }
+  if (auth && (choosingPlacementTarget || catalogBoardFilter === 'all')) {
+    grid.append(createNewBoardTile());
+  }
   boardSpaces.forEach((space) => {
     grid.append(createSpaceTile(space, canvasWidth, canvasHeight, { reorderable }));
   });
+  if (!choosingPlacementTarget && catalogBoardFilter === 'pinned' && !visibleBoards.length) {
+    const empty = document.createElement('p');
+    empty.className = 'spaces-pinned-empty';
+    empty.textContent = 'No pinned Boards here yet. Star a Board to keep it close.';
+    grid.append(empty);
+  }
   inner.append(header, grid);
   scrollViewport.append(inner);
   content.append(scrollViewport);
@@ -9312,6 +9435,14 @@ function navigateToSpace(
   }
 
   if (remember) saveLastSpaceId(spaceId);
+  if (auth?.id && boards.some(({ id }) => id === spaceId)) {
+    recentBoardIds = addRecentBoardId(
+      recentBoardIds,
+      spaceId,
+      new Set(boards.map(({ id }) => id)),
+    );
+    saveRecentBoardIds(localStorage, auth.id, recentBoardIds);
+  }
   return true;
 }
 
@@ -9332,6 +9463,7 @@ function restoreSpaceNavigation() {
 function activateSpace(spaceId) {
   if (!isSpaceId(spaceId)) return;
 
+  boardSwitcher?.close({ restoreFocus: false });
   clearComposerRelation();
   if (magnetEditor) closeMagnetEditor({ restoreMotion: true });
   if (connectionEditor) closeConnectionEditor();
@@ -9420,6 +9552,7 @@ function openSpacesOverview({
   purpose = 'navigation',
   workspaceFilter = null,
 } = {}) {
+  boardSwitcher?.close({ restoreFocus: false });
   if (boardArrangeInFlight) {
     announce('Wait until the Board finishes arranging.');
     return;
@@ -9444,6 +9577,7 @@ function openSpacesOverview({
   spacesOverviewPurpose = purpose === 'board-placement' && boardPlacementSession
     ? 'board-placement'
     : 'navigation';
+  if (spacesOverviewPurpose === 'navigation') catalogBoardFilter = 'all';
   const currentBoard = boards.find(({ id }) => id === activeSpaceId);
   const sourceBoard = spacesOverviewPurpose === 'board-placement'
     ? boards.find(({ id }) => id === boardPlacementSession?.sourceBoardId)
@@ -9513,10 +9647,10 @@ function renderAppChrome() {
   boardContextDivider.hidden = !workspace;
   boardContextWorkspace.textContent = workspace?.name || '';
   boardContextTitle.textContent = boardTitle;
-  boardContext.title = `Show Boards · ${contextLabel}`;
+  boardContext.title = `Switch Board · ${contextLabel}`;
   boardContext.setAttribute(
     'aria-label',
-    `Show Boards. Current Board: ${contextLabel}`,
+    `Switch Board. Current Board: ${contextLabel}`,
   );
 }
 
@@ -10364,8 +10498,26 @@ spacesButton.addEventListener('click', () => {
     workspaceFilter: WorkspaceFilter.ALL,
   });
 });
-boardContext.addEventListener('click', () => {
-  openSpacesOverview({ returnFocus: boardContext });
+boardSwitcher = createBoardSwitcher({
+  trigger: boardContext,
+  mount: document.querySelector('.board-context-wrap'),
+  getSnapshot: () => ({
+    boards: boards.length ? boards : [{
+      id: activeSpaceId,
+      title: getSpace(activeSpaceId)?.label || 'Board',
+    }],
+    workspaces,
+    activeBoardId: activeSpaceId,
+    recentIds: boards.length ? recentBoardIds : [activeSpaceId],
+    canFavorite: Boolean(auth && boards.length),
+    catalogMutationInFlight,
+  }),
+  onChoose: navigateToSpace,
+  onToggleFavorite: toggleBoardFavorite,
+  onBrowseAll: () => openSpacesOverview({
+    returnFocus: boardContext,
+    workspaceFilter: WorkspaceFilter.ALL,
+  }),
 });
 spacesSpatialAction.addEventListener('click', () => {
   const spatialSpace = getSpaces().find(({ id }) => isSpatialSpace(id));
