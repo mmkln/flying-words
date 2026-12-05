@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  createEdgeHoverControl,
   createElementRightEdgeResolver,
   createViewportLeftEdgeResolver,
 } from './edge-hover-control.js';
@@ -73,4 +74,69 @@ test('clamps both edge controls inside their vertical bounds', () => {
     x: 390,
     y: 34,
   });
+});
+
+test('keeps an edge control at its first hover position until it hides', () => {
+  let onPointerMove;
+  let pendingFrame = null;
+  let pendingHide = null;
+  const edgeButton = {
+    offsetHeight: 52,
+    style: {},
+    classList: { add() {}, remove() {} },
+    setAttribute() {},
+    matches: () => false,
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const control = createEdgeHoverControl({
+    button: edgeButton,
+    resolvePosition: createViewportLeftEdgeResolver({
+      button: edgeButton,
+      getViewportHeight: () => 800,
+    }),
+    onActivate() {},
+    pointerTarget: {
+      addEventListener(type, listener) {
+        if (type === 'pointermove') onPointerMove = listener;
+      },
+      removeEventListener() {},
+    },
+    requestFrame(callback) {
+      pendingFrame = callback;
+      return 1;
+    },
+    cancelFrame() { pendingFrame = null; },
+    setTimer(callback) {
+      pendingHide = callback;
+      return 1;
+    },
+    clearTimer() { pendingHide = null; },
+  });
+  const move = (clientX, clientY) => {
+    onPointerMove({ clientX, clientY, pointerType: 'mouse' });
+    const frame = pendingFrame;
+    pendingFrame = null;
+    frame?.();
+  };
+
+  control.enable();
+  move(10, 100);
+  assert.equal(edgeButton.style.top, '100px');
+
+  move(10, 200);
+  assert.equal(edgeButton.style.top, '100px');
+  assert.equal(pendingFrame, null);
+
+  move(100, 200);
+  move(10, 250);
+  assert.equal(edgeButton.style.top, '100px');
+
+  move(100, 250);
+  const hide = pendingHide;
+  pendingHide = null;
+  hide();
+  move(10, 300);
+  assert.equal(edgeButton.style.top, '300px');
+  control.destroy();
 });

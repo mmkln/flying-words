@@ -153,7 +153,7 @@ export function createEdgeHoverControl({
     const position = resolvePosition(event);
     if (position) {
       cancelScheduledHide();
-      renderPosition(position);
+      if (!visible) renderPosition(position);
       return;
     }
 
