@@ -2777,14 +2777,23 @@ html[data-app-ready="false"] .composer-wrap {
 .board-switcher-icon svg { width: 17px; height: 17px; }
 .board-switcher-label { display: grid; min-width: 0; gap: 1px; }
 .board-switcher-title,
-.board-switcher-workspace {
+.board-switcher-workspace,
+.board-switcher-description {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .board-switcher-title { font-size: 13px; font-weight: 610; }
-.board-switcher-workspace { color: var(--text-tertiary); font-size: 11px; }
+.board-switcher-workspace,
+.board-switcher-description { color: var(--text-tertiary); font-size: 11px; }
 .board-switcher-current { margin-left: auto; color: var(--accent); font-size: 16px; }
+.board-switcher-spatial::after {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  content: "→";
+  font-size: 17px;
+}
+.board-switcher-spatial:hover::after { color: var(--accent); }
 .board-favorite-button {
   display: grid;
   width: 34px;

@@ -10508,6 +10508,7 @@ boardSwitcher = createBoardSwitcher({
     }],
     workspaces,
     activeBoardId: activeSpaceId,
+    spatialView: getSpaces().find(({ id }) => isSpatialSpace(id)),
     recentIds: boards.length ? recentBoardIds : [activeSpaceId],
     canFavorite: Boolean(auth && boards.length),
     catalogMutationInFlight,

@@ -11,6 +11,13 @@ const BOARD_ICON = `
     <rect x="11.5" y="11.5" width="6" height="6" rx="1.5" />
   </svg>
 `;
+const SPATIAL_ICON = `
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+    <circle cx="10" cy="10" r="7.2" />
+    <ellipse cx="10" cy="10" rx="3.2" ry="7.2" />
+    <path d="M2.8 10h14.4" />
+  </svg>
+`;
 const STAR_ICON = `
   <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
     <path d="m10 2.8 2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 8l5-.7L10 2.8Z" />
@@ -149,14 +156,44 @@ export function createBoardSwitcher({
     return row;
   }
 
-  function appendSection(title, boards, snapshot) {
-    if (!boards.length) return;
+  function createSpatialRow(view) {
+    const row = document.createElement('div');
+    const select = document.createElement('button');
+    const icon = document.createElement('span');
+    const label = document.createElement('span');
+    const title = document.createElement('span');
+    const description = document.createElement('span');
+
+    row.className = 'board-switcher-row';
+    select.className = 'board-switcher-select board-switcher-spatial';
+    select.type = 'button';
+    select.dataset.viewId = view.id;
+    select.setAttribute('aria-label', `Open ${view.label} view`);
+    icon.className = 'board-switcher-icon';
+    icon.innerHTML = SPATIAL_ICON;
+    label.className = 'board-switcher-label';
+    title.className = 'board-switcher-title';
+    title.textContent = view.label;
+    description.className = 'board-switcher-description';
+    description.textContent = 'Explore all thoughts in 3D';
+    label.append(title, description);
+    select.append(icon, label);
+    select.addEventListener('click', () => {
+      close({ restoreFocus: false });
+      onChoose(view.id);
+    });
+    row.append(select);
+    return row;
+  }
+
+  function appendSection(title, items, renderRow) {
+    if (!items.length) return;
     const section = document.createElement('section');
     const heading = document.createElement('h2');
     section.className = 'board-switcher-section';
     heading.textContent = title;
     section.append(heading);
-    boards.forEach((board) => section.append(createBoardRow(board, snapshot)));
+    items.forEach((item) => section.append(renderRow(item)));
     results.append(section);
   }
 
@@ -165,7 +202,9 @@ export function createBoardSwitcher({
     const active = document.activeElement;
     const focusedFavoriteId = active?.dataset?.favoriteBoardId;
     const focusedBoardId = active?.dataset?.boardId;
+    const focusedViewId = active?.dataset?.viewId;
     const snapshot = getSnapshot();
+    const renderBoardRow = (board) => createBoardRow(board, snapshot);
     const { searchResults, pinned, recent } = getBoardSwitcherSections(
       snapshot.boards,
       snapshot.recentIds,
@@ -173,7 +212,7 @@ export function createBoardSwitcher({
     );
     results.replaceChildren();
     if (search.value.trim()) {
-      appendSection('RESULTS', searchResults, snapshot);
+      appendSection('RESULTS', searchResults, renderBoardRow);
       if (!searchResults.length) {
         const empty = document.createElement('p');
         empty.className = 'board-switcher-empty';
@@ -181,8 +220,9 @@ export function createBoardSwitcher({
         results.append(empty);
       }
     } else {
-      appendSection('PINNED', pinned, snapshot);
-      appendSection('RECENT', recent, snapshot);
+      appendSection('PINNED', pinned, renderBoardRow);
+      appendSection('RECENT', recent, renderBoardRow);
+      appendSection('VIEWS', snapshot.spatialView ? [snapshot.spatialView] : [], createSpatialRow);
     }
     if (focusedFavoriteId) {
       ([...results.querySelectorAll('[data-favorite-board-id]')]
@@ -190,6 +230,9 @@ export function createBoardSwitcher({
     } else if (focusedBoardId) {
       ([...results.querySelectorAll('[data-board-id]')]
         .find(({ dataset }) => dataset.boardId === focusedBoardId) || search).focus();
+    } else if (focusedViewId) {
+      ([...results.querySelectorAll('[data-view-id]')]
+        .find(({ dataset }) => dataset.viewId === focusedViewId) || search).focus();
     }
   }
 
