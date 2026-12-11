@@ -147,6 +147,7 @@ import {
 } from './anchors.js';
 import {
   DEFAULT_SPACE_ID,
+  SpaceId,
   getBoardSpaces,
   getSpace,
   getSpaces,
@@ -436,6 +437,9 @@ const anchorsClose = document.querySelector('#anchors-close');
 const anchorsCollapseRail = document.querySelector('#anchors-collapse-rail');
 const anchorsList = document.querySelector('#anchors-list');
 const spacesButton = document.querySelector('#spaces-button');
+const boardQuickNav = document.querySelector('#board-quick-nav');
+const boardCatalogButton = document.querySelector('#board-catalog-button');
+const boardSpatialButton = document.querySelector('#board-spatial-button');
 const boardContext = document.querySelector('#board-context');
 const boardContextWorkspace = document.querySelector('#board-context-workspace');
 const boardContextDivider = document.querySelector('#board-context-divider');
@@ -446,7 +450,6 @@ const canvasZoomOut = document.querySelector('#canvas-zoom-out');
 const canvasResetZoom = document.querySelector('#canvas-reset-zoom');
 const spacesOverview = document.querySelector('#spaces-overview');
 const spacesClose = document.querySelector('#spaces-close');
-const spacesSpatialAction = document.querySelector('#spaces-spatial-action');
 const spacesGrid = document.querySelector('#spaces-grid');
 const accountMenu = document.querySelector('#account-menu');
 const accountTrigger = document.querySelector('#account-trigger');
@@ -9343,7 +9346,6 @@ function renderSpacesOverview() {
   const choosingPlacementTarget = Boolean(
     spacesOverviewPurpose === 'board-placement' && boardPlacementSession,
   );
-  spacesSpatialAction.hidden = true;
   const workspaceContent = createWorkspaceBoardContent({
     choosingPlacementTarget,
     canvasWidth,
@@ -9624,6 +9626,7 @@ function renderAppChrome() {
   });
 
   boardContext.hidden = !chrome.boardContextVisible;
+  boardQuickNav.hidden = !chrome.boardContextVisible;
   spacesButton.hidden = !chrome.spacesButtonVisible;
   navigationHud.hidden = !chrome.navigationHudVisible;
 
@@ -10492,12 +10495,15 @@ historyButton.addEventListener('click', () => {
   openHistory();
 });
 anchorsButton.addEventListener('click', openAnchors);
-spacesButton.addEventListener('click', () => {
+function browseAllBoards(returnFocus) {
   openSpacesOverview({
-    returnFocus: spacesButton,
+    returnFocus,
     workspaceFilter: WorkspaceFilter.ALL,
   });
-});
+}
+spacesButton.addEventListener('click', () => browseAllBoards(spacesButton));
+boardCatalogButton.addEventListener('click', () => browseAllBoards(boardCatalogButton));
+boardSpatialButton.addEventListener('click', () => navigateToSpace(SpaceId.SPATIAL));
 boardSwitcher = createBoardSwitcher({
   trigger: boardContext,
   mount: document.querySelector('.board-context-wrap'),
@@ -10508,21 +10514,12 @@ boardSwitcher = createBoardSwitcher({
     }],
     workspaces,
     activeBoardId: activeSpaceId,
-    spatialView: getSpaces().find(({ id }) => isSpatialSpace(id)),
     recentIds: boards.length ? recentBoardIds : [activeSpaceId],
     canFavorite: Boolean(auth && boards.length),
     catalogMutationInFlight,
   }),
   onChoose: navigateToSpace,
   onToggleFavorite: toggleBoardFavorite,
-  onBrowseAll: () => openSpacesOverview({
-    returnFocus: boardContext,
-    workspaceFilter: WorkspaceFilter.ALL,
-  }),
-});
-spacesSpatialAction.addEventListener('click', () => {
-  const spatialSpace = getSpaces().find(({ id }) => isSpatialSpace(id));
-  if (spatialSpace) navigateToSpace(spatialSpace.id);
 });
 boardSelectButton.addEventListener('click', () => {
   if (!hasBoardSelectionSession()) {
