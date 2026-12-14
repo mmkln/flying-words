@@ -127,7 +127,10 @@ export function createHistoryFilterControls({
       : triggerRect.top - popoverRect.height - gap;
 
     popover.style.left = `${left}px`;
-    popover.style.top = `${Math.max(padding, top)}px`;
+    popover.style.top = `${Math.min(
+      Math.max(padding, top),
+      window.innerHeight - popoverRect.height - padding,
+    )}px`;
   }
 
   function render(nextFilters) {

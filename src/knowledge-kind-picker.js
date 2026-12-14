@@ -43,6 +43,15 @@ const iconDefinitions = Object.freeze({
     ['path', { d: 'm7 16 4-4 3 3 5-7' }],
     ['circle', { cx: '19', cy: '8', r: '1' }],
   ],
+  fileCheck: [
+    ['path', { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z' }],
+    ['path', { d: 'M14 2v6h6' }],
+    ['path', { d: 'm8.5 15 2.3 2.3 4.8-4.8' }],
+  ],
+  flag: [
+    ['path', { d: 'M4 22V4' }],
+    ['path', { d: 'M4 5c5-3 9 2 16-1v11c-7 3-11-2-16 1' }],
+  ],
 });
 
 function createIcon(iconName) {
@@ -203,6 +212,11 @@ export function createKnowledgeKindPicker({
     buttons[nextIndex].focus();
   }
 
+  function moveFocusRow(direction) {
+    const columns = getComputedStyle(menu).gridTemplateColumns.trim().split(/\s+/).length;
+    moveFocus(direction * columns);
+  }
+
   function handleDocumentPointerDown(event) {
     if (!session) return;
     if (menu.contains(event.target) || session.trigger.contains(event.target)) return;
@@ -228,12 +242,18 @@ export function createKnowledgeKindPicker({
     if (event.key === 'Escape') {
       event.preventDefault();
       close({ restoreFocus: true });
-    } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+    } else if (event.key === 'ArrowRight') {
       event.preventDefault();
       moveFocus(1);
-    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+    } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
       moveFocus(-1);
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      moveFocusRow(1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      moveFocusRow(-1);
     } else if (event.key === 'Home') {
       event.preventDefault();
       buttons[0].focus();

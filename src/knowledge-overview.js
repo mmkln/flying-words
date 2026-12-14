@@ -1,15 +1,7 @@
 import { renderKnowledgeOverviewAttentionIcons } from './knowledge-overview-icons.js';
+import { KnowledgeKind } from './knowledge-kinds.js';
 
-const KNOWLEDGE_KINDS = [
-  'thought',
-  'observation',
-  'excerpt',
-  'question',
-  'hypothesis',
-  'quote',
-  'link',
-  'research_result',
-];
+const KNOWLEDGE_KINDS = Object.values(KnowledgeKind);
 
 const CHANNELS = ['web', 'telegram', 'mcp'];
 
@@ -78,15 +70,14 @@ export function distributePercentages(values) {
 }
 
 export function createKnowledgeOverviewViewModel(overview) {
+  const { thought, excerpt, question } = overview.composition;
+  const other = Object.values(overview.composition)
+    .reduce((sum, count) => sum + count, 0) - thought - excerpt - question;
   const compositionValues = [
-    overview.composition.thought,
-    overview.composition.excerpt,
-    overview.composition.question,
-    overview.composition.observation
-      + overview.composition.hypothesis
-      + overview.composition.quote
-      + overview.composition.link
-      + overview.composition.research_result,
+    thought,
+    excerpt,
+    question,
+    other,
   ];
   const channelValues = [
     overview.channels.web,

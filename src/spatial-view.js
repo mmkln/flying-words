@@ -59,6 +59,8 @@ const KIND_COLORS = Object.freeze({
   quote: 0xa34f6c,
   link: 0x267d76,
   research_result: 0x36785a,
+  conclusion: 0x40798a,
+  decision: 0xa45f70,
 });
 
 const KIND_CSS_COLORS = Object.freeze({
@@ -70,6 +72,8 @@ const KIND_CSS_COLORS = Object.freeze({
   quote: '#a34f6c',
   link: '#267d76',
   research_result: '#36785a',
+  conclusion: '#40798a',
+  decision: '#a45f70',
 });
 
 function getEdgeOpacity(theme) {

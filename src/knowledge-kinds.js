@@ -7,6 +7,8 @@ export const KnowledgeKind = Object.freeze({
   QUOTE: 'quote',
   LINK: 'link',
   RESEARCH_RESULT: 'research_result',
+  CONCLUSION: 'conclusion',
+  DECISION: 'decision',
 });
 
 export const KnowledgeKindOptions = Object.freeze([
@@ -57,6 +59,18 @@ export const KnowledgeKindOptions = Object.freeze([
     label: 'Research result',
     icon: 'chart',
     placeholder: 'Enter a research result…',
+  },
+  {
+    value: KnowledgeKind.CONCLUSION,
+    label: 'Conclusion',
+    icon: 'fileCheck',
+    placeholder: 'Enter a conclusion…',
+  },
+  {
+    value: KnowledgeKind.DECISION,
+    label: 'Decision',
+    icon: 'flag',
+    placeholder: 'Record a decision…',
   },
 ]);
 

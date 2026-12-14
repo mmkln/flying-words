@@ -22,6 +22,8 @@ test('normalizes a complete knowledge overview', () => {
   assert.equal(overview.activity.daily.length, 30);
   assert.equal(overview.activity.daily.at(-1).count, 2);
   assert.equal(overview.composition.link, 0);
+  assert.equal(overview.composition.conclusion, 0);
+  assert.equal(overview.composition.decision, 0);
   assert.equal(overview.channels.telegram, 2);
 });
 
@@ -34,7 +36,7 @@ test('rejects a non-object overview response', () => {
 
 test('composition groups secondary knowledge kinds as other', () => {
   const overview = normalizeKnowledgeOverview({
-    total: 10,
+    total: 12,
     composition: {
       thought: 3,
       excerpt: 2,
@@ -43,12 +45,14 @@ test('composition groups secondary knowledge kinds as other', () => {
       hypothesis: 1,
       quote: 1,
       research_result: 1,
+      conclusion: 1,
+      decision: 1,
     },
     channels: { web: 10 },
   });
   const model = createKnowledgeOverviewViewModel(overview);
 
-  assert.deepEqual(model.compositionPercentages, [30, 20, 10, 40]);
+  assert.deepEqual(model.compositionPercentages, [25, 17, 8, 50]);
   assert.deepEqual(model.channelPercentages, [100, 0, 0]);
 });
 

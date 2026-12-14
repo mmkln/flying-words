@@ -30,6 +30,14 @@ test('matches any selected knowledge kind', () => {
   assert.equal(matchesHistoryFilters(thought('observation'), filters), false);
 });
 
+test('filters conclusions and decisions independently', () => {
+  const filters = createHistoryFilters({ kinds: ['conclusion', 'decision'] });
+
+  assert.equal(matchesHistoryFilters(thought('conclusion'), filters), true);
+  assert.equal(matchesHistoryFilters(thought('decision'), filters), true);
+  assert.equal(matchesHistoryFilters(thought('research_result'), filters), false);
+});
+
 test('combines type and flag filters with AND semantics', () => {
   const filters = createHistoryFilters({
     kinds: ['question'],

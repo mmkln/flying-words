@@ -67,21 +67,35 @@ test('uses knowledge kind depth only in the Knowledge layers mode', () => {
     [
       { id: 'question', kind: 'question' },
       { id: 'hypothesis', kind: 'hypothesis' },
+      { id: 'conclusion', kind: 'conclusion' },
+      { id: 'decision', kind: 'decision' },
     ],
-    [{ sourceId: 'question', targetId: 'hypothesis' }],
+    [
+      { sourceId: 'question', targetId: 'hypothesis' },
+      { sourceId: 'hypothesis', targetId: 'conclusion' },
+      { sourceId: 'conclusion', targetId: 'decision' },
+    ],
     SpatialLayoutMode.KNOWLEDGE_LAYERS,
   );
   const constellationPlan = buildSpatialClusterPlan(
     [
       { id: 'question', kind: 'question' },
       { id: 'hypothesis', kind: 'hypothesis' },
+      { id: 'conclusion', kind: 'conclusion' },
+      { id: 'decision', kind: 'decision' },
     ],
-    [{ sourceId: 'question', targetId: 'hypothesis' }],
+    [
+      { sourceId: 'question', targetId: 'hypothesis' },
+      { sourceId: 'hypothesis', targetId: 'conclusion' },
+      { sourceId: 'conclusion', targetId: 'decision' },
+    ],
     SpatialLayoutMode.CONSTELLATIONS,
   );
 
   assert.equal(layerPlan.nodeLayoutById.get('question').clusterAnchor.z, -360);
   assert.equal(layerPlan.nodeLayoutById.get('hypothesis').clusterAnchor.z, 120);
+  assert.equal(layerPlan.nodeLayoutById.get('conclusion').clusterAnchor.z, 440);
+  assert.equal(layerPlan.nodeLayoutById.get('decision').clusterAnchor.z, 500);
   assert.equal(
     constellationPlan.nodeLayoutById.get('question').clusterAnchor.z,
     constellationPlan.nodeLayoutById.get('hypothesis').clusterAnchor.z,

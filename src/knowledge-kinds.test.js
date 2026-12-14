@@ -5,6 +5,7 @@ import {
   KnowledgeKind,
   KnowledgeKindOptions,
   createKnowledgeMeta,
+  getKnowledgeKindLabel,
   getKnowledgeKindPlaceholder,
   getThoughtKnowledgeKind,
   normalizeKnowledgeKind,
@@ -21,6 +22,18 @@ test('knowledge meta uses a versioned enum value', () => {
     version: 1,
     kind: 'hypothesis',
   });
+});
+
+test('conclusions and decisions remain distinct knowledge kinds', () => {
+  for (const [kind, label, placeholder] of [
+    [KnowledgeKind.CONCLUSION, 'Conclusion', 'Enter a conclusion…'],
+    [KnowledgeKind.DECISION, 'Decision', 'Record a decision…'],
+  ]) {
+    assert.equal(normalizeKnowledgeKind(kind), kind);
+    assert.deepEqual(createKnowledgeMeta(kind), { version: 1, kind });
+    assert.equal(getKnowledgeKindLabel(kind), label);
+    assert.equal(getKnowledgeKindPlaceholder(kind), placeholder);
+  }
 });
 
 test('updating a kind preserves unrelated metadata', () => {

@@ -26,6 +26,8 @@ const KNOWLEDGE_LAYER_Z = Object.freeze({
   quote: 260,
   link: 320,
   research_result: 380,
+  conclusion: 440,
+  decision: 500,
 });
 
 function hashString(value) {
