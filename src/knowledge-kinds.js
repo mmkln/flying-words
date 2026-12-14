@@ -69,7 +69,7 @@ export const KnowledgeKindOptions = Object.freeze([
   {
     value: KnowledgeKind.DECISION,
     label: 'Decision',
-    icon: 'flag',
+    icon: 'signpost',
     placeholder: 'Record a decision…',
   },
 ]);

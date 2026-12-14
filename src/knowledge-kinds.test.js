@@ -34,6 +34,10 @@ test('conclusions and decisions remain distinct knowledge kinds', () => {
     assert.equal(getKnowledgeKindLabel(kind), label);
     assert.equal(getKnowledgeKindPlaceholder(kind), placeholder);
   }
+  assert.equal(
+    KnowledgeKindOptions.find(({ value }) => value === KnowledgeKind.DECISION).icon,
+    'signpost',
+  );
 });
 
 test('updating a kind preserves unrelated metadata', () => {

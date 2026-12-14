@@ -48,9 +48,10 @@ const iconDefinitions = Object.freeze({
     ['path', { d: 'M14 2v6h6' }],
     ['path', { d: 'm8.5 15 2.3 2.3 4.8-4.8' }],
   ],
-  flag: [
-    ['path', { d: 'M4 22V4' }],
-    ['path', { d: 'M4 5c5-3 9 2 16-1v11c-7 3-11-2-16 1' }],
+  signpost: [
+    ['path', { d: 'M11.5 22V2' }],
+    ['path', { d: 'M11.5 4H5L2 7l3 3h6.5' }],
+    ['path', { d: 'M11.5 12H19l3 3-3 3h-7.5' }],
   ],
 });
 
