@@ -3,7 +3,7 @@ import { KnowledgeKind } from './knowledge-kinds.js';
 
 const KNOWLEDGE_KINDS = Object.values(KnowledgeKind);
 
-const CHANNELS = ['web', 'telegram', 'mcp'];
+const CHANNELS = ['web', 'telegram', 'mcp', 'actions'];
 
 function nonNegativeInteger(value) {
   const number = Number(value);
@@ -79,11 +79,7 @@ export function createKnowledgeOverviewViewModel(overview) {
     question,
     other,
   ];
-  const channelValues = [
-    overview.channels.web,
-    overview.channels.telegram,
-    overview.channels.mcp,
-  ];
+  const channelValues = CHANNELS.map((channel) => overview.channels[channel]);
 
   return Object.freeze({
     ...overview,
@@ -117,7 +113,9 @@ export function createKnowledgeOverview({ root, load, onBack }) {
   const connectedBar = root.querySelector('[data-overview-connected-bar]');
   const compositionBars = [...root.querySelectorAll('[data-composition-bar]')];
   const compositionValues = [...root.querySelectorAll('[data-composition-value]')];
-  const channelValues = [...root.querySelectorAll('[data-channel-value]')];
+  const channelValues = CHANNELS.map((channel) =>
+    root.querySelector(`[data-channel-value="${channel}"]`),
+  );
   let requestId = 0;
 
   renderKnowledgeOverviewAttentionIcons(root);

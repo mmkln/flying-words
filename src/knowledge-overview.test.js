@@ -15,7 +15,7 @@ test('normalizes a complete knowledge overview', () => {
     attention: { open_questions: 3, without_connections: 5 },
     structure: { connected_percent: 50 },
     composition: { thought: 4, excerpt: 3, question: 2, observation: 1 },
-    channels: { web: 7, telegram: 2, mcp: 1 },
+    channels: { web: 4, telegram: 2, mcp: 1, actions: 3 },
   });
 
   assert.equal(overview.total, 10);
@@ -25,6 +25,8 @@ test('normalizes a complete knowledge overview', () => {
   assert.equal(overview.composition.conclusion, 0);
   assert.equal(overview.composition.decision, 0);
   assert.equal(overview.channels.telegram, 2);
+  assert.equal(overview.channels.actions, 3);
+  assert.deepEqual(createKnowledgeOverviewViewModel(overview).channelPercentages, [40, 20, 10, 30]);
 });
 
 test('rejects a non-object overview response', () => {
@@ -53,7 +55,7 @@ test('composition groups secondary knowledge kinds as other', () => {
   const model = createKnowledgeOverviewViewModel(overview);
 
   assert.deepEqual(model.compositionPercentages, [25, 17, 8, 50]);
-  assert.deepEqual(model.channelPercentages, [100, 0, 0]);
+  assert.deepEqual(model.channelPercentages, [100, 0, 0, 0]);
 });
 
 test('percentage distribution is stable for empty and rounded values', () => {
