@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { orbitLayout } from './spatial-orbit-layout.js';
+import { buildUndirectedAdjacency } from './graph-neighbourhood.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 import { createSpatialGraphLayout } from './spatial-graph-layout.js';
@@ -152,6 +154,7 @@ export function createSpatialView({
   storageKey,
   layoutStorageKey,
   layoutMode = SpatialLayoutMode.CONSTELLATIONS,
+  onOrbitChange = () => {},
   onThoughtSelect = () => {},
   onConnectionTargetToggle = () => {},
   onThoughtActivate = () => {},
@@ -359,7 +362,110 @@ export function createSpatialView({
       : 'connections';
   }
 
+  // Orbit is a rendering overlay. Simulation coordinates and pins never
+  // receive the temporary screen-aligned positions.
+  let orbit = false;
+  let orbitRoot = null;
+  let orbitCamera = null;
+  let orbitAdjacency = null;
+  let orbitMotion = null;
+  const orbitPoints = new Map();
+
+  function dirtyPositions() {
+    graphBoundsDirty = nodeInstancesDirty = edgeGeometryDirty = true;
+    requestRender();
+  }
+
+  function orbitTo(rootId) {
+    if (!nodesById.has(rootId)) return;
+    layout.stop();
+    orbitCamera ??= getCameraState();
+    orbitAdjacency ??= buildUndirectedAdjacency(nodes.map(n => n.id), links);
+    const targets = orbitLayout(orbitAdjacency, rootId);
+    const center = new THREE.Vector3().copy(orbitCamera.target);
+    const normal = new THREE.Vector3().copy(orbitCamera.position).sub(center).normalize();
+    const right = new THREE.Vector3().crossVectors(camera.up, normal).normalize();
+    const up = new THREE.Vector3().crossVectors(normal, right);
+    const duration = orbitRoot ? 450 : 650;
+    orbitRoot = rootId;
+    let innerRadius = 128;
+    for (const node of nodes) {
+      const { x, y, depth } = targets.get(node.id);
+      if (depth === 1) innerRadius = Math.max(innerRadius, Math.hypot(x, y));
+      const from = renderedNodePosition(node, new THREE.Vector3());
+      const to = center.clone().addScaledVector(right, x).addScaledVector(up, y);
+      orbitPoints.set(node.id, { from, to, current: from.clone(), depth });
+    }
+    const distance = Math.min(4700, (innerRadius + 110) /
+      (Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect)));
+    startCameraTween(center.clone().addScaledVector(normal, distance), center, duration);
+    orbitMotion = { start: performance.now(), duration };
+    updateNeighbourIds();
+    dirtyPositions();
+  }
+
+  function updateOrbit(timestamp) {
+    if (!orbitMotion) return;
+    const t = !orbitMotion.duration || reducedMotion.matches ? 1 :
+      THREE.MathUtils.clamp((timestamp - orbitMotion.start) / orbitMotion.duration, 0, 1);
+    const eased = t * t * (3 - 2 * t);
+    for (const point of orbitPoints.values()) {
+      point.current.lerpVectors(point.from, point.to, eased);
+    }
+    if (t === 1) {
+      orbitMotion = null;
+      if (!orbit) {
+        orbitPoints.clear();
+        orbitCamera = null;
+        if (active) layout.resume();
+      }
+    }
+    dirtyPositions();
+  }
+
+  function setOrbit(enabled, immediate = false) {
+    if (enabled && isLandscapeLayout()) return false;
+    if (enabled && !orbit && orbitCamera) setOrbit(false, true);
+    if (drag?.orbit) finishDrag({ pointerId: drag.pointerId }, { cancelled: true });
+    if (drag) return false;
+    orbit = enabled;
+    controls.mouseButtons.LEFT = orbit ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    controls.touches.ONE = orbit ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    controls.enableRotate = !orbit;
+    onOrbitChange(orbit);
+    if (orbit) {
+      if (selectedThoughtId) orbitTo(selectedThoughtId);
+    } else {
+      orbitRoot = null;
+      orbitAdjacency = null;
+      if (orbitCamera) {
+        const { position, target, roll } = orbitCamera;
+        const duration = immediate ? 0 : 650;
+        startCameraTween(new THREE.Vector3().copy(position),
+          new THREE.Vector3().copy(target), duration, { roll });
+        for (const [id, point] of orbitPoints) {
+          point.from.copy(point.current);
+          point.to.copy(nodesById.get(id));
+        }
+        orbitMotion = { start: performance.now(), duration };
+        if (immediate) {
+          updateOrbit(Infinity);
+          updateCameraTween(Infinity);
+        }
+      }
+    }
+    updateNeighbourIds();
+    dirtyPositions();
+    return true;
+  }
+
+  function highlightId() {
+    return orbit ? hoveredThoughtId || orbitRoot || selectedThoughtId : selectedThoughtId;
+  }
+
   function renderedNodePosition(node, target = position) {
+    const point = orbitPoints.get(node.id);
+    if (point) return target.copy(point.current);
     if (isLandscapeLayout()) return landscapeLayer.getNodePosition(node, target);
     return target.set(node.x, node.y, node.z);
   }
@@ -387,6 +493,7 @@ export function createSpatialView({
   }
 
   function getCameraState({ settled = false } = {}) {
+    if (settled && orbitCamera) return orbitCamera;
     // A quick next/Back action should remember the intended destination,
     // rather than an arbitrary frame halfway through a focus transition.
     const position = settled && cameraTween ? cameraTween.toPosition : camera.position;
@@ -399,6 +506,7 @@ export function createSpatialView({
   }
 
   function saveCamera() {
+    if (orbitCamera) return;
     try {
       localStorage.setItem(
         cameraStateStorageKey(storageKey, activeLayoutMode),
@@ -433,13 +541,14 @@ export function createSpatialView({
 
   function updateNeighbourIds() {
     neighbourIds = new Set();
-    if (!selectedThoughtId) return;
+    const focusId = highlightId();
+    if (!focusId) return;
 
     links.forEach((link) => {
       const sourceId = linkEndpointId(link.source, link.sourceId);
       const targetId = linkEndpointId(link.target, link.targetId);
-      if (sourceId === selectedThoughtId) neighbourIds.add(targetId);
-      if (targetId === selectedThoughtId) neighbourIds.add(sourceId);
+      if (sourceId === focusId) neighbourIds.add(targetId);
+      if (targetId === focusId) neighbourIds.add(sourceId);
     });
   }
 
@@ -517,8 +626,30 @@ export function createSpatialView({
     raycaster.setFromCamera(pointer, camera);
   }
 
+  const hitSphere = new THREE.Sphere();
+  const hitPoint = new THREE.Vector3();
+
+  function pickOrbitThought() {
+    // Use the analytic sphere, including rays exactly on a triangle seam.
+    let nearest = Infinity;
+    let id = null;
+    const elements = hitMesh.instanceMatrix.array;
+    for (let i = 0; i < hitMesh.count; i++) {
+      hitSphere.center.fromArray(elements, i * 16 + 12);
+      hitSphere.radius = elements[i * 16];
+      if (!raycaster.ray.intersectSphere(hitSphere, hitPoint)) continue;
+      const distance = hitPoint.distanceToSquared(camera.position);
+      if (distance < nearest) {
+        nearest = distance;
+        id = thoughtIdByInstance[i];
+      }
+    }
+    return id;
+  }
+
   function pickThoughtAtNdc(x, y) {
     updateRaycaster(x, y);
+    if (orbit) return pickOrbitThought();
     const [hit] = raycaster.intersectObject(hitMesh);
     if (hit?.instanceId === undefined) return null;
     return thoughtIdByInstance[hit.instanceId] || null;
@@ -534,6 +665,7 @@ export function createSpatialView({
 
   function pickThought(event) {
     updatePointer(event);
+    if (orbit) return pickOrbitThought();
     const [hit] = raycaster.intersectObject(hitMesh);
     if (hit?.instanceId === undefined) return null;
     return thoughtIdByInstance[hit.instanceId] || null;
@@ -545,7 +677,7 @@ export function createSpatialView({
       const instanceId = instanceByThoughtId.get(node.id);
       if (instanceId === undefined) return;
 
-      const selected = node.id === selectedThoughtId;
+      const selected = node.id === highlightId();
       const hovered = node.id === hoveredThoughtId;
       const connectionSource = node.id === connectionSelection?.sourceId;
       const connectionTarget = connectionSelection?.targetIds.has(node.id) === true;
@@ -553,14 +685,15 @@ export function createSpatialView({
         connectionSelection && !connectionSource && !connectionTarget,
       );
       const dimmedByThoughtSelection = Boolean(
-        selectedThoughtId
+        highlightId()
         && !selected
         && !neighbourIds.has(node.id),
       );
       const dimmed = dimmedByConnectionSelection || (
         !connectionSelection && dimmedByThoughtSelection
       );
-      const visualScale = connectionSource
+      const depth = orbitPoints.get(node.id)?.depth;
+      let visualScale = connectionSource
         ? 1.38
         : connectionTarget
           ? 1.23
@@ -571,6 +704,9 @@ export function createSpatialView({
               : dimmed
                 ? 0.76
                 : 1;
+      if (orbitRoot && !connectionSelection) {
+        visualScale = depth === 0 ? 1.65 : hovered ? 1.2 : depth === 1 ? 1.15 : depth === 2 ? 0.94 : 0.8;
+      }
       const radius = isLandscapeLayout()
         ? Math.max(1.8, (node.radius || 7) * 0.34)
         : Math.max(5, node.radius || 7);
@@ -590,7 +726,11 @@ export function createSpatialView({
       else if (connectionTarget) color.setHex(CONNECTION_TARGET_COLOR);
       else if (isLandscapeLayout()) landscapeLayer.getNodeColor(node, color);
       else color.setHex(KIND_COLORS[node.kind] || KIND_COLORS.thought);
-      if (dimmed) color.lerp(backgroundColor, 0.68);
+      if (orbitRoot && !connectionSelection) {
+        if (depth === 0 || hovered) color.setHex(0x20bafa);
+        else if (neighbourIds.has(node.id)) color.setHex(0x599fff);
+        else color.lerp(backgroundColor, Math.min(0.82, depth * 0.15));
+      } else if (dimmed) color.lerp(backgroundColor, 0.68);
       else if (selected) color.lerp(white, 0.2);
       else if (hovered) color.lerp(white, 0.1);
       nodeMesh.setColorAt(instanceId, color);
@@ -608,7 +748,8 @@ export function createSpatialView({
     const basePositions = [];
     const activePositions = [];
 
-    links.slice(0, MAX_VISIBLE_CONNECTIONS).forEach((link) => {
+    links.forEach((link, index) => {
+      if (!orbit && index >= MAX_VISIBLE_CONNECTIONS) return;
       const source = typeof link.source === 'object'
         ? link.source
         : nodesById.get(link.sourceId);
@@ -624,10 +765,10 @@ export function createSpatialView({
       const highlighted = Boolean(
         sourceIsEditing && targetIsSelected,
       ) || Boolean(
-        selectedThoughtId
-        && (source.id === selectedThoughtId || target.id === selectedThoughtId),
+        highlightId()
+        && (source.id === highlightId() || target.id === highlightId()),
       );
-      if (isLandscapeLayout() && !highlighted) return;
+      if (!highlighted && (isLandscapeLayout() || index >= MAX_VISIBLE_CONNECTIONS)) return;
       const positions = highlighted ? activePositions : basePositions;
       renderedNodePosition(source, sourceRenderedPosition);
       renderedNodePosition(target, targetRenderedPosition);
@@ -699,6 +840,7 @@ export function createSpatialView({
         const priority = (node) => {
           if (node.id === connectionSelection?.sourceId) return 0;
           if (connectionSelection?.targetIds.has(node.id)) return 1;
+          if (node.id === orbitRoot || node.id === hoveredThoughtId) return 0;
           if (node.id === selectedThoughtId) return 0;
           if (neighbourIds.has(node.id)) return 2;
           if (node.id === hoveredThoughtId) return 3;
@@ -712,6 +854,11 @@ export function createSpatialView({
       })
       .filter((node) => {
         if (connectionSelection) return true;
+        if (orbitRoot) {
+          return node.id === orbitRoot || node.id === hoveredThoughtId
+            || neighbourIds.has(node.id) || orbitPoints.get(node.id)?.depth === 1
+            || camera.position.distanceTo(controls.target) < 400;
+        }
         if (isLandscapeLayout()) {
           return (
             node.id === selectedThoughtId
@@ -783,7 +930,11 @@ export function createSpatialView({
       } = candidate;
 
       label.hidden = false;
-      label.textContent = node.text;
+      const depth = orbitRoot && node.id === hoveredThoughtId
+        ? orbitPoints.get(node.id)?.depth : null;
+      label.textContent = depth
+        ? (Number.isFinite(depth) ? depth + (depth === 1 ? ' hop · ' : ' hops · ') : 'Unconnected · ') + node.text
+        : node.text;
       label.dataset.thoughtId = node.id;
       label.classList.toggle('is-selected', node.id === selectedThoughtId);
       label.classList.toggle('is-neighbour', neighbourIds.has(node.id));
@@ -804,7 +955,7 @@ export function createSpatialView({
     if (!cameraTween) return false;
     const progress = cameraTween.duration <= 0
       ? 1
-      : Math.min(1, (timestamp - cameraTween.startedAt) / cameraTween.duration);
+      : THREE.MathUtils.clamp((timestamp - cameraTween.startedAt) / cameraTween.duration, 0, 1);
     const eased = 1 - ((1 - progress) ** 3);
 
     camera.position.lerpVectors(cameraTween.fromPosition, cameraTween.toPosition, eased);
@@ -1072,12 +1223,12 @@ export function createSpatialView({
         state.thrust,
         deltaSeconds,
       );
-      const looked = lookCamera(
+      const looked = !orbit && lookCamera(
         state.rightStick.x,
         state.rightStick.y,
         deltaSeconds,
       );
-      const rolled = rollCamera(state.roll, deltaSeconds);
+      const rolled = !orbit && rollCamera(state.roll, deltaSeconds);
       moved = translated || looked || rolled;
     }
 
@@ -1166,6 +1317,7 @@ export function createSpatialView({
     renderFrame = null;
     if (!active || document.hidden) return;
 
+    updateOrbit(timestamp);
     const tweening = updateCameraTween(timestamp);
     const keyboardPanning = updateKeyboardPan(timestamp);
     const controlsChanged = controls.update();
@@ -1190,6 +1342,11 @@ export function createSpatialView({
     },
     { transition: requestedTransition = null } = {},
   ) {
+    if ((orbit || orbitCamera) && (nextLayoutMode !== activeLayoutMode ||
+        !orbit || (orbitRoot && !sourceNodes.some(n => n.id === orbitRoot)))) {
+      setOrbit(false, true);
+    }
+    orbitAdjacency = null;
     const transition = normalizeSpatialGraphTransition(requestedTransition);
     const anchor = transition.kind === SpatialGraphTransitionKind.INSERT_LINKED_NODE
       ? nodesById.get(transition.anchorId)
@@ -1256,7 +1413,10 @@ export function createSpatialView({
     updateNeighbourIds();
     nodeInstancesDirty = true;
     edgeGeometryDirty = true;
-    if (initialFitPending && nodes.length) fitAll();
+    if (orbitRoot) {
+      for (const id of orbitPoints.keys()) if (!nodesById.has(id)) orbitPoints.delete(id);
+      orbitTo(orbitRoot);
+    } else if (initialFitPending && nodes.length) fitAll();
     requestRender();
   }
 
@@ -1340,6 +1500,7 @@ export function createSpatialView({
   }
 
   function restoreCameraState(state) {
+    if (orbit || orbitCamera) setOrbit(false, true);
     if (drag || !finitePosition(state?.position) || !finitePosition(state?.target)) {
       return false;
     }
@@ -1353,6 +1514,7 @@ export function createSpatialView({
   }
 
   function focusThought(thoughtId) {
+    if (orbit && nodesById.has(thoughtId)) { orbitTo(thoughtId); return true; }
     const node = nodesById.get(thoughtId);
     if (!node) return false;
 
@@ -1401,7 +1563,9 @@ export function createSpatialView({
     if (cameraDirection.lengthSq() < 0.001) cameraDirection.set(0, 0, 1);
     cameraDirection.normalize();
     const halfFov = THREE.MathUtils.degToRad(camera.fov * 0.5);
-    const framing = isLandscapeLayout() ? 0.84 : 1.18;
+    const framing = orbitRoot
+      ? 1.04 / Math.min(1, camera.aspect)
+      : isLandscapeLayout() ? 0.84 : 1.18;
     const distance = THREE.MathUtils.clamp(
       (sphere.radius / Math.max(0.2, Math.sin(halfFov))) * framing,
       220,
@@ -1413,6 +1577,7 @@ export function createSpatialView({
   }
 
   function resetView() {
+    if (orbit || orbitCamera) setOrbit(false, true);
     if (isLandscapeLayout()) {
       fitAll();
       return;
@@ -1439,6 +1604,7 @@ export function createSpatialView({
   }
 
   function setThoughtPinned(thoughtId, pinned) {
+    if (orbit || orbitCamera) setOrbit(false, true);
     if (isLandscapeLayout()) return null;
     const node = layout.setPinned(thoughtId, pinned);
     if (!node) return null;
@@ -1464,6 +1630,7 @@ export function createSpatialView({
   }
 
   function deactivate() {
+    if (orbit || orbitCamera) setOrbit(false, true);
     stopGamepadPolling();
     clearKeyboardPan();
     active = false;
@@ -1486,6 +1653,10 @@ export function createSpatialView({
       renderer.domElement.releasePointerCapture(event.pointerId);
     }
 
+    if (completed.orbit) {
+      controls.enabled = active && !cameraTween;
+      return;
+    }
     let node = layout.getNode(completed.thoughtId);
     if (completed.started) {
       if (cancelled) layout.dragNode(completed.thoughtId, completed.origin);
@@ -1524,6 +1695,7 @@ export function createSpatialView({
 
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (!orbit && orbitCamera) setOrbit(false, true);
     selectThoughtAndNotify(thoughtId);
     if (isLandscapeLayout()) {
       requestRender();
@@ -1543,6 +1715,7 @@ export function createSpatialView({
     }
 
     drag = {
+      orbit,
       pointerId: event.pointerId,
       thoughtId,
       startX: event.clientX,
@@ -1561,6 +1734,7 @@ export function createSpatialView({
       const nextHoveredThoughtId = active ? pickThought(event) : null;
       if (nextHoveredThoughtId !== hoveredThoughtId) {
         hoveredThoughtId = nextHoveredThoughtId;
+        if (orbit) { updateNeighbourIds(); edgeGeometryDirty = true; }
         nodeInstancesDirty = true;
         renderer.domElement.classList.toggle('is-node-hovered', Boolean(hoveredThoughtId));
         requestRender();
@@ -1572,13 +1746,21 @@ export function createSpatialView({
     event.preventDefault();
     event.stopImmediatePropagation();
     updatePointer(event);
-    if (!raycaster.ray.intersectPlane(dragPlane, dragPoint)) return;
+    if (!drag.orbit && !raycaster.ray.intersectPlane(dragPlane, dragPoint)) return;
 
     const pointerDistance = Math.hypot(
       event.clientX - drag.startX,
       event.clientY - drag.startY,
     );
     if (!drag.started && pointerDistance < DRAG_THRESHOLD) return;
+    if (drag.orbit) {
+      if (!drag.started) {
+        drag.started = true;
+        hoveredThoughtId = null;
+        orbitTo(drag.thoughtId);
+      }
+      return;
+    }
     if (!drag.started) {
       layout.beginDrag(drag.thoughtId);
       drag.started = true;
@@ -1601,6 +1783,7 @@ export function createSpatialView({
   function handlePointerLeave() {
     if (drag || !hoveredThoughtId) return;
     hoveredThoughtId = null;
+    if (orbit) { updateNeighbourIds(); edgeGeometryDirty = true; }
     nodeInstancesDirty = true;
     renderer.domElement.classList.remove('is-node-hovered');
     requestRender();
@@ -1715,6 +1898,7 @@ export function createSpatialView({
     restoreCameraState,
     resize,
     setGraph,
+    setOrbit,
     setConnectionSelection,
     setSelectedThought,
     setTheme,

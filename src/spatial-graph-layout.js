@@ -406,6 +406,11 @@ export function createSpatialGraphLayout({
     getNode,
     getNodes: () => nodes,
     reheat,
+    resume() {
+      if (!disposed && nodes.length && simulation.alpha() >= simulation.alphaMin()) {
+        simulation.restart();
+      }
+    },
     setGraph,
     setPinned,
     stop,

@@ -347,6 +347,8 @@ const boardConnectionsList = document.querySelector('#board-connections-list');
 const boardConnectionsCount = document.querySelector('#board-connections-count');
 const boardConnectionsAddAll = document.querySelector('#board-connections-add-all');
 const spatialWorld = document.querySelector('#spatial-world');
+const spatialOrbitButton = document.querySelector('#spatial-orbit');
+let spatialOrbitActive = false;
 const spatialFitButton = document.querySelector('#spatial-fit');
 const spatialFocusButton = document.querySelector('#spatial-focus');
 const spatialBackButton = document.querySelector('#spatial-back');
@@ -1095,7 +1097,11 @@ function renderSpatialLayoutPicker() {
       String(option.dataset.spatialLayout === spatialLayoutMode),
     );
   });
-  spatialHelp.textContent = isSpatialLandscapeMode(spatialLayoutMode)
+  spatialOrbitButton.disabled = isSpatialLandscapeMode(spatialLayoutMode);
+  spatialOrbitButton.setAttribute('aria-pressed', String(spatialOrbitActive));
+  spatialHelp.textContent = spatialOrbitActive
+    ? 'Pull a thought to center it · Drag to pan · Scroll to zoom · Esc to exit'
+    : isSpatialLandscapeMode(spatialLayoutMode)
     ? 'Select a thought · Drag the background to rotate · Scroll to zoom'
     : 'Drag a node · Drag the background to rotate · Scroll to zoom';
 }
@@ -1246,6 +1252,10 @@ async function ensureSpatialView() {
           storageKey: `${SPATIAL_CAMERA_STORAGE_PREFIX}spatial-1`,
           layoutStorageKey: `${SPATIAL_LAYOUT_STORAGE_PREFIX}spatial-1:`,
           layoutMode: spatialLayoutMode,
+          onOrbitChange(enabled) {
+            spatialOrbitActive = enabled;
+            renderSpatialLayoutPicker();
+          },
           onThoughtSelect(thoughtId) {
             void navigateToSpatialThought(thoughtId, { focus: false });
           },
@@ -10331,6 +10341,11 @@ form.addEventListener('submit', async (event) => {
   }
 });
 
+spatialOrbitButton.addEventListener('click', () => {
+  closeSpatialLayoutMenu();
+  spatialView?.setOrbit(!spatialOrbitActive);
+});
+
 spatialFitButton.addEventListener('click', () => {
   if (!spatialView?.fitAll()) announce('The Spatial graph is empty.');
 });
@@ -10887,6 +10902,11 @@ window.addEventListener('keydown', (event) => {
   }
 
   if (isSpatialSpace(activeSpaceId) && !typing && !thoughtFocusDialog.open) {
+    if (event.key === 'Escape' && spatialOrbitActive) {
+      event.preventDefault();
+      spatialView?.setOrbit(false);
+      return;
+    }
     if (event.key === 'Escape' && selectedThoughtId) {
       event.preventDefault();
       clearThoughtSelection();

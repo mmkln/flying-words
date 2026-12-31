@@ -25,12 +25,16 @@ export function buildUndirectedAdjacency(nodeIds, links) {
 }
 
 export function collectNeighbourhoodIds(adjacency, rootId, maxDepth = 2) {
-  if (!(adjacency instanceof Map) || !adjacency.has(rootId)) return new Set();
+  return new Set(graphDistances(adjacency, rootId, maxDepth).keys());
+}
 
-  const depthLimit = Number.isFinite(maxDepth)
+export function graphDistances(adjacency, rootId, maxDepth = Infinity) {
+  if (!(adjacency instanceof Map) || !adjacency.has(rootId)) return new Map();
+
+  const depthLimit = maxDepth === Infinity || Number.isFinite(maxDepth)
     ? Math.max(0, Math.floor(maxDepth))
     : 0;
-  const visibleIds = new Set([rootId]);
+  const visibleIds = new Map([[rootId, 0]]);
   const queue = [{ id: rootId, depth: 0 }];
 
   for (let index = 0; index < queue.length; index += 1) {
@@ -39,7 +43,7 @@ export function collectNeighbourhoodIds(adjacency, rootId, maxDepth = 2) {
 
     adjacency.get(id)?.forEach((neighbourId) => {
       if (visibleIds.has(neighbourId)) return;
-      visibleIds.add(neighbourId);
+      visibleIds.set(neighbourId, depth + 1);
       queue.push({ id: neighbourId, depth: depth + 1 });
     });
   }
